@@ -5,6 +5,17 @@ import 'package:go_router/go_router.dart';
 import '../../../core/design/design.dart';
 import '../../../router/routes.dart';
 import '../../../router/routes_management.dart';
+import '../../../router/routes_payroll.dart';
+import '../../activities/activities_more_row.dart';
+import '../../accounting/accounting_entry.dart';
+import '../../accounting/accounting_logic.dart' show AccountingAccess;
+import '../../activities/activity_logic.dart' show ActivitiesAccess;
+import '../../claims/claims_access.dart';
+import '../../claims/claims_entry.dart';
+import '../../complaints/complaint_more_rows.dart';
+import '../../complaints/complaint_providers.dart' show ComplaintAccess;
+import '../../inventory/inventory_home_screen.dart' show InventoryMoreRow;
+import '../../inventory/inventory_logic.dart' show InventoryAccess;
 import '../../notifications/notifications_providers.dart';
 import '../../shell/tab_screen.dart' show PageHeader;
 import '../../workspace/workspace.dart';
@@ -30,11 +41,25 @@ class ManagementMoreScreen extends ConsumerWidget {
       if (me.canAny(const ['announcements:create', 'announcements:edit', 'announcements:publish'])) ListRow(title: 'Announcements', subtitle: 'Publish circulars and notices', leading: Icons.campaign_outlined, onTap: () => context.push(ManagementRoutes.announcements)),
       if (me.can('attendance:view')) ListRow(title: 'Attendance overview', subtitle: 'Today by class, absentees and the trend', leading: Icons.fact_check_rounded, onTap: () => context.push(ManagementRoutes.attendance)),
       if (me.can('meetings:view')) ListRow(title: 'Meetings', subtitle: 'Parent-teacher meetings', leading: Icons.handshake_outlined, onTap: () => context.push(ManagementRoutes.meetings)),
+      if (ComplaintAccess.canHandle(me)) const ComplaintQueueMoreRow(),
+      if (me.can('payroll:view')) ListRow(title: 'Payroll', subtitle: 'Prepare, approve and pay the month', leading: Icons.payments_outlined, onTap: () => context.push(ManagementRoutes.payroll)),
+      if (AccountingAccess.of(me).view) const AccountingMoreRow(),
     ];
     final mine = <Widget>[
       if (me.can('staff_attendance:create')) ListRow(title: 'My attendance', subtitle: 'Check in and out', leading: Icons.login_rounded, onTap: () => context.push(ManagementRoutes.myAttendance)),
       if (me.can('staff_leave:create')) ListRow(title: 'My leave', subtitle: 'Apply for and track leave', leading: Icons.beach_access_outlined, onTap: () => context.push(ManagementRoutes.myLeave)),
+      if (ComplaintAccess.canFollow(me)) const ComplaintContactRow(),
+      if (me.can('payslips:view')) ListRow(title: 'My payslips', subtitle: 'Your salary slips, to view and download', leading: Icons.receipt_long_outlined, onTap: () => context.push(PayrollRoutes.myPayslips)),
     ];
+    // Expense claims: with the school tools for approvers and accounts (the row shows what is waiting), else with "For me".
+    final claims = ClaimsAccess.of(me);
+    if (claims.any) (claims.canApprove || claims.canPay ? school : mine).add(const ClaimsMoreRow());
+    // Inventory: the register and store for `inventory:view` (school); everyone else with a staff login gets "My assets" under "For me".
+    final inventory = InventoryAccess.of(me);
+    if (inventory.any) (inventory.canView ? school : mine).add(const InventoryMoreRow());
+    // Activities and clubs: management decides requests and sees every activity; others browse or run their own.
+    final activities = ActivitiesAccess.of(me);
+    if (activities.any) (activities.isManagement || activities.canDecide ? school : mine).add(const ActivitiesMoreRow());
 
     return CustomScrollView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),

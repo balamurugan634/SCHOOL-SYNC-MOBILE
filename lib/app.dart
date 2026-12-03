@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/design/design.dart';
 import 'core/providers.dart';
+import 'core/realtime/realtime_providers.dart';
 import 'features/auth/session.dart';
 import 'features/security/lifecycle_gate.dart';
 import 'router/app_router.dart';
@@ -14,6 +15,8 @@ class SchoolSyncApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    // Live sync: keeps a WebSocket open while someone is signed in and refetches what changed (lib/core/realtime).
+    ref.watch(realtimeBindingProvider);
     final seed = ref.watch(sessionProvider.select((s) => parseHexColor(s.siteInfo?.primaryColor)));
     final mode = ref.watch(themeModeProvider);
 
@@ -37,7 +40,11 @@ class SchoolSyncApp extends ConsumerWidget {
             systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
             statusBarBrightness: dark ? Brightness.dark : Brightness.light,
           ),
-          child: AppSkeletonTheme(child: LifecycleGate(child: child ?? const SizedBox.shrink())),
+          child: OrientationPolicy(
+            child: ViewportFit(
+              child: AppSkeletonTheme(child: LifecycleGate(child: child ?? const SizedBox.shrink())),
+            ),
+          ),
         );
       },
     );

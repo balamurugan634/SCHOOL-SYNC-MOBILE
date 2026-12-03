@@ -7,6 +7,7 @@ import '../../core/util/format.dart';
 import '../../data/models/schedule.dart';
 import '../dashboard/dashboard_widgets.dart';
 import '../learner/screen_frame.dart';
+import '../learner/segmented.dart';
 import 'schedule_providers.dart';
 import 'timetable_view.dart';
 
@@ -14,16 +15,19 @@ enum _Mode { agenda, timetable }
 
 /// Calendar (events, holidays, exam papers, homework due) and the weekly timetable.
 class CalendarScreen extends ConsumerStatefulWidget {
-  const CalendarScreen({super.key, this.embedded = false, this.initialTimetable = false});
+  const CalendarScreen({super.key, this.embedded = false, this.initialTimetable = false, this.agendaOnly = false});
   final bool embedded;
   final bool initialTimetable;
+
+  /// Staff: no Timetable switch (a teacher's week lives in the teacher timetable).
+  final bool agendaOnly;
 
   @override
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
 }
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
-  late _Mode _mode = widget.initialTimetable ? _Mode.timetable : _Mode.agenda;
+  late _Mode _mode = widget.initialTimetable && !widget.agendaOnly ? _Mode.timetable : _Mode.agenda;
   late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime? _day;
   CalendarKind? _kind;
@@ -36,19 +40,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       embedded: widget.embedded,
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Gaps.page, 0, Gaps.page, Gaps.sm),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<_Mode>(
-                showSelectedIcon: false,
-                segments: const [ButtonSegment(value: _Mode.agenda, label: Text('Calendar'), icon: Icon(Icons.calendar_month_outlined, size: 18)), ButtonSegment(value: _Mode.timetable, label: Text('Timetable'), icon: Icon(Icons.schedule_rounded, size: 18))],
-                selected: {_mode},
-                onSelectionChanged: (s) => setState(() => _mode = s.first),
+          if (!widget.agendaOnly)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Gaps.page, 0, Gaps.page, Gaps.sm),
+              child: SegmentedTabs<_Mode>(
+                options: _Mode.values,
+                selected: _mode,
+                onChanged: (m) => setState(() => _mode = m),
+                labelOf: (m) => m == _Mode.agenda ? 'Calendar' : 'Timetable',
+                iconOf: (m) => m == _Mode.agenda ? Icons.calendar_month_rounded : Icons.schedule_rounded,
               ),
             ),
+          Expanded(
+            child: FadeSwitcher(stateKey: _mode, child: _mode == _Mode.timetable ? const TimetableView() : _agenda(context)),
           ),
-          Expanded(child: _mode == _Mode.timetable ? const TimetableView() : _agenda(context)),
         ],
       ),
     );
@@ -74,39 +79,75 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           children: [
             Row(
               children: [
-                IconButton(tooltip: 'Previous month', onPressed: () => setState(() {
-                  _month = DateTime(_month.year, _month.month - 1);
-                  _day = null;
-                }), icon: const Icon(Icons.chevron_left_rounded)),
-                Expanded(child: Center(child: Text(DateFormat('MMMM y').format(_month), style: context.text.titleLarge))),
-                IconButton(tooltip: 'Next month', onPressed: () => setState(() {
-                  _month = DateTime(_month.year, _month.month + 1);
-                  _day = null;
-                }), icon: const Icon(Icons.chevron_right_rounded)),
+                IconButton(
+                  tooltip: 'Previous month',
+                  onPressed: () => setState(() {
+                    _month = DateTime(_month.year, _month.month - 1);
+                    _day = null;
+                  }),
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                Expanded(
+                  child: Center(child: Text(DateFormat('MMMM y').format(_month), style: context.text.titleLarge)),
+                ),
+                IconButton(
+                  tooltip: 'Next month',
+                  onPressed: () => setState(() {
+                    _month = DateTime(_month.year, _month.month + 1);
+                    _day = null;
+                  }),
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
               ],
             ),
-            AppCard(padding: const EdgeInsets.all(Gaps.sm), child: _MonthGrid(month: _month, items: all, selected: _day, onSelect: (d) => setState(() => _day = sameDayN(_day, d) ? null : d))),
+            AppCard(
+              padding: const EdgeInsets.all(Gaps.sm),
+              child: _MonthGrid(month: _month, items: all, selected: _day, onSelect: (d) => setState(() => _day = sameDayN(_day, d) ? null : d)),
+            ),
             const SizedBox(height: Gaps.md),
             FilterChips<CalendarKind?>(
-              options: const [null, CalendarKind.event, CalendarKind.holiday, CalendarKind.exam, CalendarKind.homeworkDue],
+              options: [
+                null,
+                CalendarKind.event,
+                CalendarKind.holiday,
+                if (all.any((c) => c.kind == CalendarKind.workingDay)) CalendarKind.workingDay,
+                CalendarKind.exam,
+                CalendarKind.homeworkDue,
+                if (all.any((c) => c.kind == CalendarKind.birthday)) CalendarKind.birthday,
+              ],
               selected: _kind,
               onSelected: (k) => setState(() => _kind = k),
-              labelOf: (k) => k == null ? 'All' : (k == CalendarKind.homeworkDue ? 'Homework' : '${k.label}s'),
+              labelOf: (k) => k == null ? 'All' : (k == CalendarKind.homeworkDue ? 'Homework' : (k == CalendarKind.birthday ? 'Birthdays' : '${k.label}s')),
               padding: EdgeInsets.zero,
             ),
-            GroupLabel(_day == null ? 'This month' : fmtDayLong(_day!), trailing: _day == null ? null : TextButton(onPressed: () => setState(() => _day = null), child: const Text('Show all'))),
-            if (items.isEmpty)
-              EmptyState(illo: all.isEmpty ? Illo.emptyEvents : Illo.noResults, title: all.isEmpty ? 'Nothing scheduled' : 'Nothing matches', message: all.isEmpty ? 'No events, holidays or deadlines in ${DateFormat('MMMM').format(_month)}.' : 'Try another day or filter.', compact: true)
-            else
-              RowGroup(children: [for (final c in items) CalendarRow(c)]),
-            if (_kind == null && _day == null) Padding(padding: const EdgeInsets.only(top: Gaps.md), child: Text('Dots show days with something on: ${_legend(t)}', style: context.text.bodySmall)),
+            GroupLabel(
+              _day == null ? 'This month' : fmtDayLong(_day!),
+              trailing: _day == null ? null : TextButton(onPressed: () => setState(() => _day = null), child: const Text('Show all')),
+            ),
+            FadeSwitcher(
+              stateKey: '${_day?.toIso8601String()}|${_kind?.name}|${items.isEmpty}',
+              animateSize: true,
+              child: items.isEmpty
+                  ? EmptyState(
+                      illo: all.isEmpty ? Illo.emptyEvents : Illo.noResults,
+                      title: all.isEmpty ? 'Nothing scheduled' : 'Nothing matches',
+                      message: all.isEmpty ? 'No events, holidays or deadlines in ${DateFormat('MMMM').format(_month)}.' : 'Try another day or filter.',
+                      compact: true,
+                    )
+                  : RowGroup(children: [for (final c in items) CalendarRow(c)]),
+            ),
+            if (_kind == null && _day == null)
+              Padding(
+                padding: const EdgeInsets.only(top: Gaps.md),
+                child: Text('Dots show days with something on: ${_legend(t)}', style: context.text.bodySmall),
+              ),
           ],
         );
       },
     );
   }
 
-  static String _legend(SchoolSyncTheme t) => 'brand = event or homework, amber = exam, green = holiday.';
+  static String _legend(SchoolSyncTheme t) => 'coral = exam, green = holiday, teal = event or homework.';
 
   bool sameDayN(DateTime? a, DateTime b) => a != null && sameDay(a, b);
 }
@@ -126,7 +167,10 @@ class _MonthGrid extends StatelessWidget {
     final lead = first.weekday - 1; // Monday first
     final today = DateTime.now();
     final cells = <Widget>[
-      for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S']) Center(child: Text(d, style: context.text.labelSmall?.copyWith(color: t.textTertiary))),
+      for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+        Center(
+          child: Text(d, style: context.text.labelSmall?.copyWith(color: t.textTertiary)),
+        ),
       for (var i = 0; i < lead; i++) const SizedBox.shrink(),
       for (var day = 1; day <= daysInMonth; day++) _cell(context, DateTime(month.year, month.month, day), today),
     ];
@@ -138,23 +182,28 @@ class _MonthGrid extends StatelessWidget {
     final on = items.where((c) => c.occursOn(d)).toList();
     final isToday = sameDay(d, today);
     final sel = selected != null && sameDay(selected!, d);
-    Color? dot;
-    if (on.any((c) => c.kind == CalendarKind.exam)) {
-      dot = t.accent;
-    } else if (on.any((c) => c.kind == CalendarKind.holiday)) {
-      dot = t.success;
-    } else if (on.isNotEmpty) {
-      dot = t.brand.solid;
-    }
+    final dots = <Color>[
+      if (on.any((c) => c.kind == CalendarKind.exam)) t.accentBright,
+      if (on.any((c) => c.kind == CalendarKind.holiday)) t.successBright,
+      if (on.any((c) => c.kind != CalendarKind.exam && c.kind != CalendarKind.holiday)) t.brand.bright,
+    ];
     return Semantics(
       button: true,
+      selected: sel,
       label: '${fmtDayLong(d)}${on.isEmpty ? '' : ', ${plural(on.length, 'item')}'}',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Radii.md),
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => onSelect(d),
-        child: Container(
+        child: AnimatedContainer(
+          duration: Motion.fast,
+          curve: Motion.standard,
           margin: const EdgeInsets.all(2),
-          decoration: BoxDecoration(color: sel ? t.brand.soft : null, borderRadius: BorderRadius.circular(Radii.md), border: isToday ? Border.all(color: t.brand.solid) : null),
+          decoration: BoxDecoration(
+            color: sel ? t.brand.solid : (isToday ? t.brand.soft : null),
+            borderRadius: BorderRadius.circular(Radii.md),
+            border: isToday && !sel ? Border.all(color: t.brand.solid) : null,
+          ),
           // A calendar cell has a fixed shape: keep its digits readable but never let them outgrow it.
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
@@ -163,9 +212,26 @@ class _MonthGrid extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('${d.day}', style: context.text.bodyMedium?.copyWith(fontWeight: isToday || sel ? FontWeight.w600 : FontWeight.w400, color: sel ? t.brand.ink : null)),
+                  Text(
+                    '${d.day}',
+                    style: context.text.bodyMedium?.copyWith(fontWeight: isToday || sel ? FontWeight.w600 : FontWeight.w400, color: sel ? t.brand.onSolid : null),
+                  ),
                   const SizedBox(height: 3),
-                  Container(width: 5, height: 5, decoration: BoxDecoration(color: dot ?? Colors.transparent, shape: BoxShape.circle)),
+                  SizedBox(
+                    height: 6,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final c in dots)
+                          Container(
+                            width: 5,
+                            height: 5,
+                            margin: const EdgeInsets.symmetric(horizontal: 1),
+                            decoration: BoxDecoration(color: sel ? t.brand.onSolid : c, shape: BoxShape.circle),
+                          ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

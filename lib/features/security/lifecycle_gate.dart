@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/design.dart';
 import '../../core/security/biometric_service.dart';
+import '../../core/security/platform_bridge.dart';
 import '../auth/session.dart';
 import 'app_lock.dart';
 
@@ -39,7 +41,13 @@ class _LifecycleGateState extends ConsumerState<LifecycleGate> with WidgetsBindi
     switch (state) {
       case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:
-        if (!BiometricService.promptActive && ref.read(sessionProvider).signedIn) setState(() => _covered = true);
+        if (BiometricService.promptActive || !ref.read(sessionProvider).signedIn) break;
+        // On Android a pop-up from the system (the "Suggest strong password" autofill sheet, a permission dialog) takes the window
+        // focus and arrives here as `inactive` while the app is still on screen: covering for it blanked the form in the middle of
+        // typing a new password. Where FLAG_SECURE is on (every signed-in screen in a release build) the app-switcher thumbnail is
+        // blank anyway, so that brief state needs no cover. Going to the background for real still arrives as `hidden` / `paused`.
+        if (state == AppLifecycleState.inactive && defaultTargetPlatform == TargetPlatform.android && ScreenPrivacy.active) break;
+        setState(() => _covered = true);
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
         _backgroundedAt ??= DateTime.now();
@@ -87,4 +95,3 @@ class _LifecycleGateState extends ConsumerState<LifecycleGate> with WidgetsBindi
     );
   }
 }
-

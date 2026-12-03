@@ -48,8 +48,8 @@ class ReadOnlyBanner extends ConsumerWidget {
 
 /// Confirm a consequential action. Cancel is the default (design.md section 8): states the object and the consequence.
 Future<bool> confirmAction(BuildContext context, {required String title, required String message, required String confirmLabel, bool destructive = false}) async {
-  final ok = await showDialog<bool>(
-    context: context,
+  final ok = await showAppDialog<bool>(
+    context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
       content: Text(message),

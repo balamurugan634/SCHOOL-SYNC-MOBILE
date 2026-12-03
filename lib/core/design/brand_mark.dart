@@ -26,7 +26,8 @@ class SchoolSyncMark extends StatelessWidget {
     final t = context.tokens;
     final book = color ?? t.brandDefault;
     final sync = accent ?? t.accent;
-    final svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    final svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
         '<path d="$_bookPath" fill="${_hex(book)}"/><path d="$_syncPath" fill="${_hex(sync)}"/></svg>';
     return SvgPicture.string(svg, width: size, height: size, semanticsLabel: 'SchoolSync');
   }

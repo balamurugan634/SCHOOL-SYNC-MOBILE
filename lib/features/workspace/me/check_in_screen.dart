@@ -21,6 +21,9 @@ class CheckInScreen extends ConsumerStatefulWidget {
 class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   bool _busy = false;
 
+  /// A check mark that pops over the state card for a moment after the server accepted a check in / out.
+  bool _flash = false;
+
   Future<void> _run(bool checkIn) async {
     if (!checkIn) {
       final ok = await confirmAction(context, title: 'Check out now?', message: 'This records the time you are leaving school today.', confirmLabel: 'Check out');
@@ -28,10 +31,15 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     }
     setState(() => _busy = true);
     final repo = ref.read(staffLeaveRepositoryProvider);
-    await runWrite(context, ref, () => checkIn ? repo.checkIn() : repo.checkOut(), success: checkIn ? 'You are checked in.' : 'You are checked out. Have a good evening.');
+    final ok = await runWrite(context, ref, () => checkIn ? repo.checkIn() : repo.checkOut(), success: checkIn ? 'You are checked in.' : 'You are checked out. Have a good evening.');
     // Success or not, show what the server now says (another device or the office may have recorded it).
     ref.invalidate(myStaffAttendanceProvider);
-    if (mounted) setState(() => _busy = false);
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _flash = ok;
+      });
+    }
   }
 
   @override
@@ -56,7 +64,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             onRefresh: refresh,
             children: [
               const ReadOnlyBanner(),
-              _TodayCard(a: a, busy: _busy, canMark: ref.can('staff_attendance:create'), onCheckIn: () => _run(true), onCheckOut: () => _run(false)),
+              _TodayCard(a: a, busy: _busy, flash: _flash, onFlashEnd: () => setState(() => _flash = false), canMark: ref.can('staff_attendance:create'), onCheckIn: () => _run(true), onCheckOut: () => _run(false)),
               const SizedBox(height: Gaps.md),
               _Summary(a),
               const GroupLabel('Daily record'),
@@ -73,9 +81,11 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
 }
 
 class _TodayCard extends ConsumerWidget {
-  const _TodayCard({required this.a, required this.busy, required this.canMark, required this.onCheckIn, required this.onCheckOut});
+  const _TodayCard({required this.a, required this.busy, required this.flash, required this.onFlashEnd, required this.canMark, required this.onCheckIn, required this.onCheckOut});
   final MyStaffAttendance a;
   final bool busy;
+  final bool flash;
+  final VoidCallback onFlashEnd;
   final bool canMark;
   final VoidCallback onCheckIn;
   final VoidCallback onCheckOut;
@@ -87,10 +97,10 @@ class _TodayCard extends ConsumerWidget {
     final phase = checkInPhase(a);
     final today = a.today;
     final (headline, detail, tone, icon) = switch (phase) {
-      CheckInPhase.notCheckedIn => ('Not checked in yet', 'Check in when you arrive at school.', StatusTone.warning, Icons.login_rounded),
-      CheckInPhase.checkedIn => ('Checked in at ${formatClock(today?.checkIn)}', 'Check out when you leave.', StatusTone.success, Icons.check_rounded),
-      CheckInPhase.checkedOut => ('Checked out at ${formatClock(today?.checkOut)}', _worked(today), StatusTone.info, Icons.logout_rounded),
-      CheckInPhase.recordedByOffice => ('Recorded by the office', 'The office marked you ${(AttendanceStatus.parse(today?.status)?.label ?? 'present').toLowerCase()} today, so you do not need to check in.', StatusTone.info, Icons.badge_outlined),
+      CheckInPhase.notCheckedIn => ('Not checked in yet', 'Check in when you arrive at school.', HeroTone.soft, Icons.login_rounded),
+      CheckInPhase.checkedIn => ('Checked in at ${formatClock(today?.checkIn)}', 'Check out when you leave.', HeroTone.brand, Icons.check_rounded),
+      CheckInPhase.checkedOut => ('Checked out at ${formatClock(today?.checkOut)}', _worked(today), HeroTone.soft, Icons.logout_rounded),
+      CheckInPhase.recordedByOffice => ('Recorded by the office', 'The office marked you ${(AttendanceStatus.parse(today?.status)?.label ?? 'present').toLowerCase()} today, so you do not need to check in.', HeroTone.soft, Icons.badge_outlined),
     };
     final stateLabel = switch (phase) {
       CheckInPhase.notCheckedIn => 'Not checked in',
@@ -98,30 +108,94 @@ class _TodayCard extends ConsumerWidget {
       CheckInPhase.checkedOut => 'Done for today',
       CheckInPhase.recordedByOffice => 'Recorded',
     };
+    final now = appNow();
+    final sofar = phase == CheckInPhase.checkedIn ? workedDuration(today?.checkIn, '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}') : null;
+    final fg = t.brand.onSolid;
+    final reduce = reduceMotion(context);
 
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [Expanded(child: Text(fmtDayLong(DateTime.now()), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.labelMedium?.copyWith(color: t.textSecondary))), const SizedBox(width: Gaps.sm), Flexible(child: StatusChip(stateLabel, tone: tone, icon: icon))]),
-          const SizedBox(height: Gaps.sm),
-          Semantics(liveRegion: true, child: Text(headline, style: context.text.headlineSmall)),
-          const SizedBox(height: 2),
-          Text(detail, style: context.text.bodyMedium?.copyWith(color: t.textSecondary)),
+    final hero = FadeSwitcher(
+      stateKey: phase,
+      child: HeroCard(
+        animate: false,
+        tone: tone,
+        eyebrow: '${fmtDayLong(now)}  \u00b7  $stateLabel',
+        title: headline,
+        subtitle: detail,
+        minHeight: 148,
+        trailing: HeroGlyph(icon: icon, tone: tone),
+        semanticLabel: '$stateLabel. $headline. $detail',
+        bottom: sofar == null
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PulseDot(color: fg, size: 8),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text('Here for $sofar so far', style: context.text.labelLarge?.copyWith(color: fg, fontWeight: FontWeight.w600))),
+                ],
+              ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            hero,
+            if (flash && !reduce) Positioned.fill(child: IgnorePointer(child: _SuccessBurst(onEnd: onFlashEnd))),
+          ],
+        ),
+        if (phase == CheckInPhase.notCheckedIn || phase == CheckInPhase.checkedIn) ...[
           const SizedBox(height: Gaps.lg),
           if (phase == CheckInPhase.notCheckedIn)
             _BigButton(label: 'Check in', icon: Icons.login_rounded, busy: busy, onPressed: !canMark || readOnly ? null : onCheckIn, primary: true)
-          else if (phase == CheckInPhase.checkedIn)
+          else
             _BigButton(label: 'Check out', icon: Icons.logout_rounded, busy: busy, onPressed: !canMark || readOnly ? null : onCheckOut, primary: false),
-          if (!canMark && phase != CheckInPhase.recordedByOffice) Padding(padding: const EdgeInsets.only(top: Gaps.sm), child: Text('Your role does not include recording your own attendance.', style: context.text.bodySmall)),
         ],
-      ),
+        if (!canMark && phase != CheckInPhase.recordedByOffice) Padding(padding: const EdgeInsets.only(top: Gaps.sm), child: Text('Your role does not include recording your own attendance.', style: context.text.bodySmall)),
+      ],
     );
   }
 
   static String _worked(StaffDayRecord? r) {
     final w = workedDuration(r?.checkIn, r?.checkOut);
     return w == null ? 'See you tomorrow.' : 'You were at school for $w.';
+  }
+}
+
+/// A green disc with a check that pops in over the state card and fades away (about 1.3 s, no timers). Decorative.
+class _SuccessBurst extends StatelessWidget {
+  const _SuccessBurst({required this.onEnd});
+  final VoidCallback onEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 1300),
+      onEnd: onEnd,
+      builder: (_, v, _) {
+        final pop = Motion.pop.transform((v / .3).clamp(0.0, 1.0));
+        final fade = v < .65 ? 1.0 : (1 - (v - .65) / .35).clamp(0.0, 1.0);
+        return Center(
+          child: Opacity(
+            opacity: fade,
+            child: Transform.scale(
+              scale: pop,
+              child: Container(
+                width: 84,
+                height: 84,
+                decoration: BoxDecoration(color: t.success, shape: BoxShape.circle, boxShadow: t.dark ? const [] : [BoxShadow(color: t.success.withValues(alpha: .35), blurRadius: 24, offset: const Offset(0, 8))]),
+                child: Icon(Icons.check_rounded, size: 48, color: t.dark ? t.bg : Colors.white),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -134,16 +208,20 @@ class _BigButton extends StatelessWidget {
   final bool primary;
 
   @override
-  Widget build(BuildContext context) {
-    final child = SizedBox(
-      height: 56,
-      width: double.infinity,
-      child: primary
-          ? PrimaryButton(label: label, icon: icon, loading: busy, onPressed: onPressed)
-          : OutlinedButton.icon(onPressed: busy ? null : onPressed, icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(icon), label: Text(label), style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56))),
-    );
-    return child;
-  }
+  Widget build(BuildContext context) => SizedBox(
+    height: 56,
+    width: double.infinity,
+    child: primary
+        ? PrimaryButton(label: label, icon: icon, loading: busy, haptic: true, onPressed: onPressed)
+        : PressFeedback(
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : onPressed,
+              icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(icon),
+              label: Text(label),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56), side: BorderSide(color: context.tokens.borderStrong)),
+            ),
+          ),
+  );
 }
 
 class _Summary extends StatelessWidget {

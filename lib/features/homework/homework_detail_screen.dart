@@ -12,6 +12,8 @@ import '../../data/repositories/homework_repository.dart';
 import '../auth/session.dart';
 import '../dashboard/dashboard_providers.dart';
 import '../learner/learner_context.dart';
+import '../learner/subject_style.dart';
+import '../learner/success_check.dart';
 import 'homework_providers.dart';
 
 /// One homework: the brief, the learner's submission and (for students) the submit form with file upload.
@@ -37,6 +39,11 @@ class HomeworkDetailScreen extends ConsumerWidget {
       body: AsyncBody<Homework>(
         value: hw,
         onRetry: refresh,
+        loading: const SingleChildScrollView(
+          physics: NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 0),
+          child: ShimmerScope(child: Column(children: [SkeletonCard(lines: 4, leading: SkeletonLeading.tile), SizedBox(height: Gaps.lg), SkeletonCard(lines: 3)])),
+        ),
         data: (h) => RefreshScroll(
           onRefresh: refresh,
           children: [
@@ -58,32 +65,60 @@ class _Brief extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
     final overdue = h.dueAt != null && h.dueAt!.isBefore(appNow()) && h.learnerStatus.needsAction;
+    final hue = subjectHue(t, h.subjectName);
     return AppCard(
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(h.subjectName, style: context.text.labelMedium?.copyWith(color: t.textSecondary)),
-          const SizedBox(height: 2),
-          Text(h.title, style: context.text.headlineSmall),
-          const SizedBox(height: Gaps.md),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            StatusChip(h.learnerStatus.label, tone: switch (h.learnerStatus) { LearnerStatus.reviewed => StatusTone.success, LearnerStatus.submitted || LearnerStatus.late => StatusTone.brand, LearnerStatus.returned => StatusTone.warning, LearnerStatus.overdue => StatusTone.danger, _ => StatusTone.neutral }),
-            if (overdue) const StatusChip('Past due', tone: StatusTone.danger),
-            if (h.closed) const StatusChip('Closed'),
-          ]),
-          const Divider(height: Gaps.xl),
-          if (h.dueAt != null) FactRow('Due', '${fmtDay(h.dueAt!)}, ${fmtTime(h.dueAt!)}'),
-          if (h.teacherName != null) FactRow('Set by', h.teacherName!),
-          if (h.assignedAt != null) FactRow('Set on', fmtShort(h.assignedAt!)),
-          if (h.maxMarks != null) FactRow('Marks', 'out of ${h.maxMarks}'),
-          if (h.description != null && h.description!.trim().isNotEmpty) ...[
-            const SizedBox(height: Gaps.sm),
-            Text(h.description!, style: context.text.bodyMedium),
-          ],
-          if (h.attachments.isNotEmpty) ...[
-            const SizedBox(height: Gaps.md),
-            for (final a in h.attachments) _AttachmentTile(a),
-          ],
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(Gaps.lg),
+            color: Tint(hue).soft(t),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(width: 48, height: 48, decoration: BoxDecoration(color: t.surface.withValues(alpha: t.dark ? .5 : .8), borderRadius: BorderRadius.circular(Radii.tile)), child: Icon(subjectIcon(h.subjectName), size: 26, color: Tint(hue).strong(t))),
+                const SizedBox(width: Gaps.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(h.subjectName, style: context.text.labelMedium?.copyWith(color: t.textSecondary, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(h.title, style: context.text.headlineSmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(Gaps.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  StatusChip(h.learnerStatus.label, tone: switch (h.learnerStatus) { LearnerStatus.reviewed => StatusTone.success, LearnerStatus.submitted || LearnerStatus.late => StatusTone.brand, LearnerStatus.returned => StatusTone.warning, LearnerStatus.overdue => StatusTone.danger, _ => StatusTone.neutral }),
+                  if (overdue) const StatusChip('Past due', tone: StatusTone.danger),
+                  if (h.closed) const StatusChip('Closed'),
+                ]),
+                const Divider(height: Gaps.xl),
+                if (h.dueAt != null) FactRow('Due', '${fmtDay(h.dueAt!)}, ${fmtTime(h.dueAt!)}'),
+                if (h.teacherName != null) FactRow('Set by', h.teacherName!),
+                if (h.assignedAt != null) FactRow('Set on', fmtShort(h.assignedAt!)),
+                if (h.maxMarks != null) FactRow('Marks', 'out of ${h.maxMarks}'),
+                if (h.description != null && h.description!.trim().isNotEmpty) ...[
+                  const SizedBox(height: Gaps.sm),
+                  Text(h.description!, style: context.text.bodyMedium),
+                ],
+                if (h.attachments.isNotEmpty) ...[
+                  const SizedBox(height: Gaps.md),
+                  for (final a in h.attachments) _AttachmentTile(a),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -227,7 +262,13 @@ class _SubmissionSectionState extends ConsumerState<_SubmissionSection> {
 
     if (_done) {
       children.add(const SizedBox(height: Gaps.lg));
-      children.add(const AppCard(child: Row(children: [SizedBox(width: 96, child: IllustrationView(Illo.success, width: 96, decorative: true)), SizedBox(width: Gaps.md), Expanded(child: Text('Submitted. Your teacher will review it.'))])));
+      children.add(
+        AppCard(
+          tone: CardTone.tinted,
+          semanticLabel: 'Submitted. Your teacher will review it.',
+          child: Row(children: [const SuccessCheck(), const SizedBox(width: Gaps.md), Expanded(child: Text('Submitted. Your teacher will review it.', style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)))]),
+        ),
+      );
     }
 
     final canSubmit = !readOnly && h.canSubmit && !readOnlySite && (s == null || _editing || h.learnerStatus == LearnerStatus.returned);

@@ -1,4 +1,5 @@
 import '../../../data/models/leave.dart' show LeaveType;
+import '../../../data/models/staff/leave.dart';
 
 /// The API's limits for staff leave (see `LEAVE_TOO_LONG` / `LEAVE_TOO_OLD`).
 const maxLeaveDays = 60;
@@ -33,4 +34,43 @@ Map<String, String> validateLeaveForm({required LeaveType? type, required DateTi
     errors['reason'] = 'Keep the reason under 1000 characters.';
   }
   return errors;
+}
+
+String _days(int n) => '$n ${n == 1 ? 'day' : 'days'}';
+
+/// The figures of one leave type in the yearly balance, shortest first: `3 of 12 days used`, `9 left`, `1 waiting`, `2 loss of pay`.
+/// A type with no allowance (and unpaid leave) just says how many days were taken.
+List<String> balanceFacts(LeaveBalanceLine l) {
+  final allowance = l.allowanceDays;
+  if (allowance == null) {
+    return [
+      '${_days(l.approvedDays)} taken',
+      if (l.pendingDays > 0) '${l.pendingDays} waiting',
+    ];
+  }
+  final left = l.remainingDays ?? (allowance - l.approvedDays).clamp(0, allowance);
+  return [
+    '${l.approvedDays} of ${_days(allowance)} used',
+    '$left left',
+    if (l.pendingDays > 0) '${l.pendingDays} waiting',
+    // Days beyond the allowance: loss of pay (unpaid leave itself is all loss of pay, so it has no allowance row).
+    if (l.unpaidDays > 0) '${l.unpaidDays} loss of pay',
+  ];
+}
+
+/// How full the yearly allowance is, 0 to 1 (more than the allowance shows as full). Null when the type has no allowance.
+double? allowanceUsed(LeaveBalanceLine l) {
+  final allowance = l.allowanceDays;
+  if (allowance == null || allowance <= 0) return null;
+  return (l.approvedDays / allowance).clamp(0.0, 1.0);
+}
+
+/// The line under the balance about loss of pay, or null when there is none to talk about.
+String? lossOfPaySummary(StaffLeaveBalance b) {
+  if (b.unpaidDays <= 0 && b.pendingUnpaidDays <= 0) return null;
+  final parts = [
+    if (b.unpaidDays > 0) '${_days(b.unpaidDays)} this year',
+    if (b.pendingUnpaidDays > 0) '${_days(b.pendingUnpaidDays)} more if the waiting requests are approved',
+  ];
+  return parts.join(', ');
 }

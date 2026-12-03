@@ -131,10 +131,8 @@ class _ApprovalListScreenState extends ConsumerState<ApprovalListScreen> {
 
   Future<void> _decide({required String title, required Widget details, required bool actionable, required Future<void> Function(bool approve, String note) call, String approveLabel = 'Approve', String rejectLabel = 'Reject', String approveConsequence = 'The requester will be told it was approved.', String rejectConsequence = 'The requester will be told it was rejected, with your note.', bool canApprove = true, bool canReject = true, bool noteRequiredOnReject = true, String noteLabel = 'Note (optional)'}) async {
     if (!actionable) {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
+      await showAppSheet<void>(
+        context,
         builder: (_) => SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(Gaps.page, 0, Gaps.page, Gaps.xl),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [Semantics(header: true, child: Text(title, style: context.text.titleLarge)), const SizedBox(height: Gaps.md), details]),
@@ -196,6 +194,7 @@ class _ApprovalListScreenState extends ConsumerState<ApprovalListScreen> {
         FactRow('Type', l.leaveType.label),
         FactRow('Dates', _range(l.fromDate, l.toDate)),
         FactRow('School days', '${l.days}'),
+        if (l.lossOfPayNote != null) Padding(padding: const EdgeInsets.only(top: Gaps.sm), child: InfoBanner(tone: BannerTone.warning, icon: Icons.payments_outlined, message: l.lossOfPayNote!)),
         const SizedBox(height: Gaps.sm),
         DetailBlock('Reason', l.reason),
         if (l.decisionNote != null) DetailBlock('Decision note${l.decidedByName != null ? ' (${l.decidedByName})' : ''}', l.decisionNote!),

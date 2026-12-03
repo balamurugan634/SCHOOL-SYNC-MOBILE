@@ -118,6 +118,7 @@ void main() {
     await open(tester, 'parent', const EventDetailScreen(id: 'e1'));
     expect(find.text('Give permission'), findsOneWidget);
     await tester.ensureVisible(find.text('Give permission'));
+    await tester.pump();
     await tester.tap(find.text('Give permission'));
     await settle(tester);
     final sent = api.find('POST', '/events/e1/respond')!;
@@ -168,6 +169,7 @@ void main() {
     await open(tester, 'parent', const MeetingRequestScreen());
     await tester.tap(find.text('Sunita Verma'));
     await tester.pump();
+    await tester.scrollUntilVisible(find.widgetWithText(TextField, 'What would you like to discuss?'), 200, scrollable: find.byType(Scrollable).first);
     await tester.enterText(find.widgetWithText(TextField, 'What would you like to discuss?'), 'Progress in English');
     await tester.scrollUntilVisible(find.text('Send request'), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Send request'));

@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'press_scale.dart';
+import 'theme.dart';
 import 'tokens.dart';
 
-/// Solid brand call-to-action (48 dp) with a built-in loading state.
-class PrimaryButton extends StatefulWidget {
-  const PrimaryButton({super.key, required this.label, required this.onPressed, this.loading = false, this.icon, this.trailingIcon});
+/// Brand call-to-action (52 dp): a deep-teal gradient fill (bright start, solid end; white text stays >= 4.5:1 across it), a
+/// press scale, and a loading state whose spinner replaces the label IN PLACE so the width never changes.
+/// Vermilion is never a primary button (design.md 2.3): this always uses the school's brand.
+class PrimaryButton extends StatelessWidget {
+  const PrimaryButton({super.key, required this.label, required this.onPressed, this.loading = false, this.icon, this.trailingIcon, this.haptic = false});
 
   final String label;
   final VoidCallback? onPressed;
@@ -12,43 +17,66 @@ class PrimaryButton extends StatefulWidget {
   final IconData? icon;
   final IconData? trailingIcon;
 
-  @override
-  State<PrimaryButton> createState() => _PrimaryButtonState();
-}
-
-class _PrimaryButtonState extends State<PrimaryButton> {
-  bool _down = false;
+  /// A light click when pressed (use on the one decisive action of a screen: pay, submit, sign in).
+  final bool haptic;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onPressed != null && !widget.loading;
-    return Listener(
-      onPointerDown: (_) => setState(() => _down = true),
-      onPointerUp: (_) => setState(() => _down = false),
-      onPointerCancel: (_) => setState(() => _down = false),
-      child: AnimatedScale(
-        scale: _down && enabled ? .98 : 1,
-        duration: Motion.press,
-        child: FilledButton(
-          onPressed: enabled ? widget.onPressed : null,
-          // Loading keeps the label's width: the spinner replaces the text in place.
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Opacity(
-                opacity: widget.loading ? 0 : 1,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (widget.icon != null) ...[Icon(widget.icon, size: 18), const SizedBox(width: 8)],
-                    Flexible(child: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                    if (widget.trailingIcon != null) ...[const SizedBox(width: 8), Icon(widget.trailingIcon, size: 18)],
-                  ],
+    final t = context.tokens;
+    final active = onPressed != null;
+    final enabled = active && !loading;
+    return Semantics(
+      container: true,
+      child: PressFeedback(
+        enabled: enabled,
+        child: AnimatedContainer(
+          duration: Motion.fast,
+          decoration: BoxDecoration(
+            borderRadius: Radii.field,
+            gradient: active ? t.brand.gradient : null,
+            color: active ? null : t.subtle,
+            boxShadow: enabled && !t.dark ? [BoxShadow(color: t.brand.solid.withValues(alpha: .22), blurRadius: 14, offset: const Offset(0, 6))] : const [],
+          ),
+          child: FilledButton(
+            onPressed: enabled
+                ? () {
+                    if (haptic) HapticFeedback.lightImpact();
+                    onPressed!();
+                  }
+                : null,
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              disabledBackgroundColor: Colors.transparent,
+              foregroundColor: t.brand.onSolid,
+              disabledForegroundColor: loading ? t.brand.onSolid : t.inkDisabled,
+              overlayColor: t.brand.onSolid.withValues(alpha: .12),
+              shadowColor: Colors.transparent,
+            ),
+            // Loading keeps the label's width: the spinner fades in over the (invisible) label.
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                AnimatedOpacity(
+                  opacity: loading ? 0 : 1,
+                  duration: Motion.fast,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
+                      Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      if (trailingIcon != null) ...[const SizedBox(width: 8), Icon(trailingIcon, size: 20)],
+                    ],
+                  ),
                 ),
-              ),
-              if (widget.loading) SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: Theme.of(context).colorScheme.onPrimary)),
-            ],
+                if (loading)
+                  Semantics(
+                    label: 'Loading',
+                    liveRegion: true,
+                    child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: t.brand.onSolid)),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -56,7 +84,7 @@ class _PrimaryButtonState extends State<PrimaryButton> {
   }
 }
 
-/// Surface + 1 px border secondary action.
+/// Surface + 1 px border secondary action (52 dp), with the same press feedback as [PrimaryButton].
 class SecondaryButton extends StatelessWidget {
   const SecondaryButton({super.key, required this.label, required this.onPressed, this.icon});
 
@@ -65,15 +93,18 @@ class SecondaryButton extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton(
-    onPressed: onPressed,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (icon != null) ...[Icon(icon, size: 18), const SizedBox(width: 8)],
-        Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-      ],
+  Widget build(BuildContext context) => PressFeedback(
+    enabled: onPressed != null,
+    child: OutlinedButton(
+      onPressed: onPressed,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
+          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ],
+      ),
     ),
   );
 }

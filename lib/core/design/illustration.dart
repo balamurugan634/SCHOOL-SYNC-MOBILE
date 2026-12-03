@@ -48,15 +48,7 @@ String _hex(Color c) {
 }
 
 /// Substitutes the six placeholder colours in [svg] (case-insensitive, literal match).
-String themeSvg(
-  String svg, {
-  required Color brand,
-  required Color brandSoft,
-  required Color accent,
-  required Color accentSoft,
-  required Color paper,
-  required Color ink,
-}) {
+String themeSvg(String svg, {required Color brand, required Color brandSoft, required Color accent, required Color accentSoft, required Color paper, required Color ink}) {
   // Single pass so a substituted colour is never re-substituted.
   final map = <String, String>{
     IlloPlaceholders.brand: _hex(brand),
@@ -101,15 +93,18 @@ class IllustrationView extends StatelessWidget {
         if (!snap.hasData) return box;
         final acc = accent ?? t.accent;
         final key = '${illo.file}|${t.brand.solid.toARGB32()}|${acc.toARGB32()}|${t.dark}';
-        final svg = _themed.putIfAbsent(key, () => themeSvg(
-          snap.data!,
-          brand: t.brand.solid,
-          brandSoft: _brandSoft(t),
-          accent: acc,
-          accentSoft: accent == null ? t.accentSoft : Color.alphaBlend(acc.withValues(alpha: t.dark ? .22 : .14), t.surface),
-          paper: t.subtle,
-          ink: t.text,
-        ));
+        final svg = _themed.putIfAbsent(
+          key,
+          () => themeSvg(
+            snap.data!,
+            brand: t.brand.solid,
+            brandSoft: _brandSoft(t),
+            accent: acc,
+            accentSoft: accent == null ? t.accentSoft : Color.alphaBlend(acc.withValues(alpha: t.dark ? .22 : .14), t.surface),
+            paper: t.subtle,
+            ink: t.text,
+          ),
+        );
         return Semantics(
           label: decorative ? null : illo.description,
           image: true,

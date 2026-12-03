@@ -23,6 +23,13 @@ Json _attendance({String? checkIn, String? checkOut, String status = 'present', 
   return j;
 }
 
+/// While checked in the state card shows a pulsing live dot (a looping animation), so `pumpAndSettle` would never end: pump by the clock.
+Future<void> _pumpLive(WidgetTester tester) async {
+  for (var i = 0; i < 15; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Json _leaveList({bool pending = true}) => {
   'data': [
     {
@@ -219,15 +226,15 @@ void main() {
         ..on('GET /staff-attendance/me', _attendance(checkIn: '08:17'))
         ..on('POST /staff-attendance/check-out', {'ok': true});
       await tester.pumpWidget(workspaceHarness(server, const CheckInScreen()));
-      await tester.pumpAndSettle();
+      await _pumpLive(tester);
       expect(find.text('Checked in at 8:17 am'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Check in'), findsNothing);
       await tester.tap(find.widgetWithText(OutlinedButton, 'Check out'));
-      await tester.pumpAndSettle();
+      await _pumpLive(tester);
       expect(find.text('Check out now?'), findsOneWidget);
       expect(server.requests.where((r) => r.method == 'POST'), isEmpty);
       await tester.tap(find.widgetWithText(FilledButton, 'Check out'));
-      await tester.pumpAndSettle();
+      await _pumpLive(tester);
       expect(server.requests.where((r) => r.method == 'POST').single.path, '/staff-attendance/check-out');
     });
 

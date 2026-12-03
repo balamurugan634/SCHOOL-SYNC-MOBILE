@@ -19,7 +19,7 @@ Several people/agents add screens at the same time, so the layout is built to av
 | A feature's screens, widgets, providers | `lib/features/<area>/` | One folder per area (`homework`, `fees`, `attendance`, ...). Nothing outside it should import its private widgets. |
 | API calls | `lib/data/repositories/<area>_repository.dart` | One repository per API area, plus its provider (`xRepositoryProvider`) at the bottom of the same file. Repositories only use `ApiClient` and only throw `AppException`. |
 | Models | `lib/data/models/<area>.dart` | Hand-written `fromJson` (no codegen). Tolerate missing/extra fields; never trust a type. |
-| Shared widgets | `lib/core/design/` | Cards, chips, states, buttons, illustrations. Reuse them; add new generic widgets here and export them from `design.dart`. Do not copy styling into a feature. |
+| Shared widgets | `lib/core/design/` | Cards, chips, states, buttons, illustrations, motion. Reuse them; add new generic widgets here and export them from `design.dart`. Do not copy styling into a feature. Developer guide: `docs/design-system.md` (tokens, motion rules, loading pattern, how to build a screen). |
 | Role wiring | `lib/router/routes_<role>.dart` | **One file per role** (`routes_student.dart`, `routes_parent.dart`, `routes_teacher.dart`, `routes_management.dart`). Each exports a `RoleModule` with its bottom-bar `tabs` and its pushed `routes`. `lib/router/app_router.dart` composes them; you normally never edit it. |
 
 Steps to add a screen for a role:
@@ -47,6 +47,8 @@ Steps to add a screen for a role:
 11. [Working on the shared dev machine](#11-working-on-the-shared-dev-machine)
 12. [Phase 2 assumptions](#12-phase-2-assumptions)
 13. [Student and Parent experiences](#13-student-and-parent-experiences)
+14. [Teacher and Management experiences](#14-teacher-and-management-experiences)
+15. [Live school bus](#15-live-school-bus) (map, driver mode, **Play / App Store location declarations**)
 
 ## 1. What Phase 1 contains
 
@@ -176,6 +178,8 @@ never packages into release builds.
 | `DEV_API` | none | send every school code to this API as `X-Tenant` (debug; prefills Developer options) |
 | `PIN_SHA256` | none | comma list of base64 SHA-256 SPKI pins; pinning is a no-op when unset (see 6.3) |
 | `STORE_URL` | Play Store page of `com.schoolsync.app` | where "update required" sends people |
+| `MAP_TILE_URL` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | raster tile template of the live-bus map (section 15.2: use a paid or self-hosted provider in production) |
+| `MAP_ATTRIBUTION`, `MAP_ATTRIBUTION_URL` | `OpenStreetMap contributors`, its copyright page | attribution text and link shown on the map; change them with the tile provider |
 | `LOCK_MINUTES` | `1` | default minutes in the background before the app lock engages |
 | `SCREEN_PRIVACY` | on in profile/release, off in debug | `true`/`false` forces FLAG_SECURE on sensitive screens (off in debug so `adb screencap` works) |
 | `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET` (optional) | none | Firebase options without committing secrets (section 5) |
@@ -279,6 +283,7 @@ and test locally; the build prints a warning. Never upload a debug-signed build.
 ### 7.2 Build
 
 ```bash
+scripts/build_apk.sh universal  # one APK for 32-bit + 64-bit ARM (hand this to schools) -> .../app-release.apk
 scripts/build_apk.sh            # split-per-abi release APKs (obfuscated + R8)  -> build/app/outputs/flutter-apk/
 scripts/build_apk.sh aab        # Play Store App Bundle                        -> build/app/outputs/bundle/release/
 scripts/build_apk.sh debug      # debug APK for phone testing (arm64 + x86_64)
@@ -289,8 +294,11 @@ scripts/build_apk.sh apk --dart-define=BASE_DOMAIN=myschool.app --dart-define=PI
 Release builds run `flutter build ... --release --obfuscate --split-debug-info=build/symbols/<version>`.
 **Archive `dist/symbols/<version>+<build>/`** (the Dart symbol files and the R8 `r8-mapping.txt`, copied there by the
 script) with every release you ship: without them crash reports and stack traces cannot be de-obfuscated
-(`flutter symbolize -i trace.txt -d dist/symbols/<version>`). Choose the right APK per device ABI: `arm64-v8a` for almost
-every modern phone, `armeabi-v7a` for old 32-bit devices, `x86_64` for emulators.
+(`flutter symbolize -i trace.txt -d dist/symbols/<version>`). When sharing an APK file directly, send the **universal** one.
+Many Samsung tablets (for example Galaxy Tab A 2018) run 32-bit Android even on a 64-bit chip, so an `arm64-v8a`-only APK
+fails there with "App not installed". Split APKs: `arm64-v8a` for most phones, `armeabi-v7a` for 32-bit devices, `x86_64`
+for emulators. Phones stay in portrait; tablets (shorter side 600 dp or more) rotate, with the navigation at the side when
+held sideways (`lib/core/design/responsive.dart`).
 
 ## 8. Tests and verification
 
@@ -340,6 +348,7 @@ The placeholder id is `com.schoolsync.app`. Change it in:
 * Firebase: register the Android and iOS apps with the **new** id and re-download `google-services.json` /
   `GoogleService-Info.plist`, or update the dart-defines
 * `STORE_URL` dart-define (the store listing URL contains the id)
+* `Env.mapUserAgentPackage` in `lib/core/config/env.dart` (sent as the map tiles' `User-Agent`, as the OSM tile policy asks)
 
 ### 9.2 Google Play
 
@@ -348,7 +357,7 @@ The placeholder id is `com.schoolsync.app`. Change it in:
   transit), privacy policy URL (the app links `https://schoolsync.app/privacy`; change it in
   `lib/features/profile/settings_screen.dart`), target audience (a school app is typically 13+ / parents; if students
   under 13 sign in, follow Families policy), content rating questionnaire.
-* Permissions used: `INTERNET`, `POST_NOTIFICATIONS`, `USE_BIOMETRIC`, `VIBRATE`.
+* Permissions used: `INTERNET`, `POST_NOTIFICATIONS`, `USE_BIOMETRIC`, `VIBRATE`, and for **bus drivers** `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`. Fill the **Foreground service permissions** declaration and the **Data safety** location answers with the text in [15.5](#155-store-declarations-google-play-and-app-store) before submitting; the app does not use `ACCESS_BACKGROUND_LOCATION`.
 * Test on a real device with a release build (obfuscated + R8) before submitting; upload the symbol/mapping archive.
 * Set the API's `MIN_APP_VERSION` after a release that must be forced.
 
@@ -359,6 +368,7 @@ The placeholder id is `com.schoolsync.app`. Change it in:
   "nutrition label" consistently (contact info/user content linked to the user, no tracking).
 * Capabilities: Push Notifications (+ upload your APNs auth key to Firebase), Face ID usage string is set.
 * `ITSAppUsesNonExemptEncryption` is `false` (HTTPS only); revisit if you add custom crypto.
+* Location (bus drivers): Info.plist usage strings, the `location` background mode and the privacy-manifest entry are set; fill App Privacy and the review notes as in [15.5](#155-store-declarations-google-play-and-app-store).
 
 ## 10. iOS (macOS steps)
 
@@ -490,3 +500,122 @@ a call is refused (403 hides that block, 404 is "not found or outside your acces
   every staff screen is covered by a 200% text-scale test.
 * Tests: `test/staff_*`, `test/teacher_*`, `test/management_*`, `test/workspace_*`, `test/section_student_profile_test.dart`
   (models and repositories against real captured responses in `test/fixtures/staff/`, fake-HTTP repository tests, widget tests).
+
+
+## 15. Live school bus
+
+API contract: `docs/FEATURE-BUS.md` in the API repo (endpoints, upload cadence, privacy, notifications). The server needs the
+`pnpm site:migrate` that adds the bus tables; without it the screens show their normal error states.
+
+### 15.1 What is built
+
+| Who | Screens (`lib/features/...`) | API |
+|---|---|---|
+| Parent / student | `bus/live_bus_screen` (map, "About 8 min (estimate)", "updated 12 s ago", stale-signal warning, stop timeline passed / next / upcoming, states: no trip running, finished, cancelled, tracking switched off, no bus, offline, error) with the static route facts kept underneath (`bus/route_details`); `learning/transport_screen` is the entry (More, Learning, Home all open it) | `GET /transport/live?studentId=` (ETag), `GET /transport/my-bus` |
+| Driver | `driver/driver_home_screen` (today's runs, ordered stops, rider counts, Start / Continue / End), `driver/running_trip_screen` (big status, next stop, Arrived / Left per stop, End trip with confirmation), the location primer and recovery sheets and the persistent "Location sharing is ON" banner (`driver/driver_widgets`) | `GET /transport/driver/today`, `POST /transport/trips/start`, `.../:id/positions`, `.../stops/:stop/arrive|depart`, `.../:id/end` |
+
+* **Polling** (`bus/live_poller.dart`, pure Dart, unit-tested with a manual clock): every 10 s while the screen is open and the
+  app is in the foreground, 60 s otherwise, paused while offline, one refresh on resume or reconnect, `If-None-Match` with the
+  last ETag (a `304` keeps the screen), back-off on failures, no retry on 404 / 403 / 422. "Seconds ago" uses the server clock
+  (`serverOffset`), not the phone's.
+* **Child selector**: parents see it on top; a notification for another child switches the selector to that child first.
+* **Notification deep link**: bus alerts carry `data = { route: "/transport/live", studentId, tripId, kind }`. Tapping the
+  push or the inbox row opens `/transport/live?studentId=<child>` (`core/push/notification_route.dart`; the id is validated).
+* **Driver role**: the server calls the `driver` role `management`; the app shows driver mode when the permissions contain
+  `transport:drive` and not `transport:view` (`Me.fromJson` derives `Experience.driver`, only from the `management`
+  experience, so a teacher, parent or student who also holds `drive` keeps their own screens). A driver gets only **Trips** and
+  **Account**; the router, tabs, tour and guards use the normal role-module mechanism (`router/routes_driver.dart`).
+* Management's live fleet board is **not** in the app (optional in the brief).
+
+### 15.2 Map tiles
+
+`flutter_map` draws raster tiles from `--dart-define=MAP_TILE_URL=...` (default the public OpenStreetMap server) with
+`User-Agent: flutter_map (com.schoolsync.app)` and the attribution widget. **The public OSM servers are for light use only**
+([tile policy](https://operations.osmfoundation.org/policies/tiles/)); a production build must use a paid or self-hosted
+provider and its attribution (`MAP_ATTRIBUTION`, `MAP_ATTRIBUTION_URL`). Tile URLs must be `https` (cleartext is blocked in
+release). Tiles are only requested while a trip is running. If tiles fail the map says so and the stop list and the arrival
+estimate below it keep working. Dark mode dims the tiles; the bus marker glides between fixes (1 s ease-out) unless the system
+asks for reduced motion.
+
+### 15.3 How location sharing works (driver)
+
+* **Only during a trip.** Order: primer (what is shared, when, who sees it) -> system permission -> GPS check ->
+  `POST /transport/trips/start` -> only then the location stream. `TripUploader.begin` refuses without a running trip id.
+* **Android**: `geolocator`'s own foreground service (type `location`) with the ongoing notification "Sharing bus location"
+  (no extra plugin; `flutter_foreground_task` was the heavier option). Fix about every 4 s while moving, distance filter 10 m,
+  an extra fix after 12 s of standing still so the parents' screen does not show "signal lost" at a long stop.
+* **iOS**: "While Using the App" authorisation plus the `location` background mode, blue status-bar indicator on, no
+  automatic pausing. The app never asks for "Always".
+* **Upload** (`driver/trip_uploader.dart`, pure Dart, unit-tested): batches of at most 20 points, oldest first, every 5 s
+  (the server's `recommendedIntervalSeconds`), never faster than 3 s; fixes worse than 100 m, from the future, older than the trip
+  start minus 2 min, or not newer than the previous one are dropped.
+* **Offline**: points are kept (200 at most, then the older ones are thinned to every 3rd), written to a private cache file
+  and sent in batches of 20 at the 3 s minimum when the network returns. `429` waits `Retry-After` and resends the same points.
+* **It stops by itself** on `409 TRIP_NOT_RUNNING` (ended or cancelled by the office), `403 TRACKING_DISABLED`,
+  `403 NOT_TRIP_DRIVER`, `404`, when the driver ends the trip, and on sign-out; the queue file is deleted each time. If the app
+  is killed mid-trip, Trips shows the run as running with Continue / End (sharing does not restart by itself).
+* **Problems the driver sees**: permission denied / blocked (with "Open settings"), GPS off, permission removed mid-trip, no
+  connection (points saved), poor accuracy (Android "approximate" grant or iOS reduced accuracy: the app tells the driver, since
+  such fixes are not sent).
+* Never logged: coordinates, tokens. The only on-disk copy of positions is the offline queue above.
+
+### 15.4 Platform configuration (exact entries)
+
+* `android/app/src/main/AndroidManifest.xml`: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_LOCATION` (`POST_NOTIFICATIONS` was already there) and
+  `<service android:name="com.baseflow.geolocator.GeolocatorLocationService" android:enabled="true" android:exported="false" android:foregroundServiceType="location"/>`.
+  `allowBackup=false`, `usesCleartextTraffic=false` and the network security config are unchanged.
+* `android/app/proguard-rules.pro`: `-keep class com.baseflow.geolocator.** { *; }` and `-dontwarn` for it.
+* `ios/Runner/Info.plist`: `NSLocationWhenInUseUsageDescription`, `NSLocationAlwaysAndWhenInUseUsageDescription` (only present
+  so the store scanner finds a purpose string for the plugin's code; the app requests While Using only) and
+  `UIBackgroundModes` = `remote-notification`, `location`.
+* `ios/Runner/PrivacyInfo.xcprivacy`: `NSPrivacyCollectedDataTypePreciseLocation`, linked to the user, not for tracking, purpose
+  App Functionality.
+
+### 15.5 Store declarations (Google Play and App Store)
+
+**Google Play, App content -> Foreground service permissions (`FOREGROUND_SERVICE_LOCATION`)**
+
+> Foreground service type: Location. Feature: live school bus tracking in driver mode. A school bus driver signs in, starts a
+> trip, and SchoolSync shares the bus's position with the parents and students of children on that route so they can see where
+> the bus is and when it will reach their stop. The position is read only while a trip that the driver started is running. A
+> persistent notification "Sharing bus location" and an in-app banner "Location sharing is ON" are visible the whole time. Sharing
+> stops when the driver ends the trip, when the school office ends or cancels it, or when the driver signs out. A foreground
+> service is required so that updates continue when the driver switches to a navigation app or the screen turns off; without it
+> parents would see "signal lost" as soon as the driver leaves the app. The app does not request background location
+> (`ACCESS_BACKGROUND_LOCATION`).
+
+Video for the review: sign in as a driver, start a trip (primer, permission, running screen), press Home to show the persistent
+notification, then end the trip and show that it disappears.
+
+**Google Play, Data safety (location)**
+
+| Question | Answer |
+|---|---|
+| Location: approximate and precise | Collected: **yes**. Only from bus drivers, only while a trip they started is running. Never from students, parents or teachers |
+| Shared with third parties | **No** (it is shown to the parents of that route inside the school's own SchoolSync service; no ads, no analytics, no tracking) |
+| Purpose | App functionality |
+| Required or optional | Optional: every other feature works without it; a driver chooses to start a trip |
+| Encrypted in transit | Yes (HTTPS) |
+| Deletion | Raw positions are deleted by the server after the school's retention period (default 7 days, 1-30); the trip summary (times, stops, distance) stays. Drivers can ask the school to delete earlier |
+
+**Apple App Store**
+
+* App Privacy ("nutrition label"): Precise Location - collected, linked to the user, **not** used for tracking, purpose App Functionality.
+* Usage strings (Info.plist): *When in use*: "SchoolSync shares the school bus's location with the parents on its route while you are
+  running a trip. Your location is not used at any other time."
+* Background Modes -> Location updates, review note: "Bus drivers share the bus position during a school trip they started, also
+  with the screen off. The system's blue location indicator is shown; authorisation is While Using the App; sharing stops when the
+  trip ends. Review account: site `demo`, user `driver`, password `Demo@12345` (needs the API's demo seed)."
+* Turn on the capability in Xcode (Signing & Capabilities -> Background Modes -> Location updates), same as Push.
+
+### 15.6 Tests and what was not verified
+
+`bus_models_test`, `bus_repository_test` (fake Dio with headers, 304, 429 `Retry-After`), `bus_live_logic_test` (estimate text,
+server-clock "ago", stale, timeline, poller cadence / ETag / offline), `trip_uploader_test` (batching, cadence, offline queue,
+thinning, drop rules, every stop condition, restore from disk, clock skew), `bus_live_screen_test` and `driver_screens_test`
+(all states at 100 % and 200 % text, dark mode; the map and the GPS are replaced by fakes), `bus_routing_test` (notification
+route, roles, real router). **Not verified**: real GPS, real tiles, a real phone, the Android foreground service (including
+Android 14+ behaviour and OEM battery killers), iOS background updates, and the server (these were built against the contract and
+fakes). To try it end to end once the API is up: `pnpm bus:sim -- --site demo --route first` (API repo) drives a fake bus; log
+in as parent `9000000001`, or as `driver` / `Demo@12345` on a phone and drive.

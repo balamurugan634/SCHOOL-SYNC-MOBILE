@@ -25,8 +25,9 @@ final sectionAttendanceSummaryProvider = FutureProvider.autoDispose.family<Secti
 
 // ───────────────────────────── roll call ─────────────────────────────
 
-/// Which roll call: a section, a date (`yyyy-MM-dd`, null = today) and, in period mode, a period.
-typedef RollCallArgs = ({String sectionId, String? date, String? periodId});
+/// Which roll call: a section, a date (`yyyy-MM-dd`, null = today) and, in period mode, a period or, in halves mode, a half
+/// (`first` | `second`). It is the provider family key, so the two halves of one section never share a state.
+typedef RollCallArgs = ({String sectionId, String? date, String? periodId, String? half});
 
 class RollCallState {
   const RollCallState(this.draft);
@@ -42,7 +43,7 @@ class RollCallController extends AsyncNotifier<RollCallState> {
 
   @override
   Future<RollCallState> build() async {
-    final roster = await ref.read(rollCallRepositoryProvider).roster(args.sectionId, date: args.date == null ? null : jDay(args.date), periodId: args.periodId);
+    final roster = await ref.read(rollCallRepositoryProvider).roster(args.sectionId, date: args.date == null ? null : jDay(args.date), periodId: args.periodId, half: args.half);
     return RollCallState(RollCallDraft.fromRoster(roster));
   }
 
@@ -61,7 +62,7 @@ class RollCallController extends AsyncNotifier<RollCallState> {
     final cur = state.value;
     if (cur == null) throw StateError('The roll call is not loaded.');
     final d = cur.draft;
-    final res = await ref.read(rollCallRepositoryProvider).submit(args.sectionId, entries: d.entries, date: d.roster.date, periodId: d.roster.periodId);
+    final res = await ref.read(rollCallRepositoryProvider).submit(args.sectionId, entries: d.entries, date: d.roster.date, periodId: d.roster.periodId, half: d.roster.half);
     ref.invalidate(attendanceTodayProvider);
     ref.invalidate(sectionAttendanceSummaryProvider(args.sectionId));
     return res;

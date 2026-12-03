@@ -6,6 +6,10 @@ import '../../core/connectivity.dart';
 import '../../core/design/design.dart';
 import '../../data/models/me.dart';
 import '../auth/session.dart';
+import '../chat/chat_providers.dart';
+import '../driver/driver_providers.dart';
+import '../family/family_providers.dart';
+import '../driver/driver_widgets.dart';
 import '../onboarding/tour_dialog.dart';
 import '../security/secure_scope.dart';
 import '../../router/role_modules.dart';
@@ -36,7 +40,11 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
     final me = s.me;
     if (me == null || s.tourSeen || s.locked) return;
     _tourOpen = true;
-    await showDialog<void>(context: context, barrierDismissible: false, builder: (_) => TourDialog(me: me));
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => TourDialog(me: me),
+    );
     _tourOpen = false;
     await ref.read(sessionProvider.notifier).completeTour();
   }
@@ -51,24 +59,63 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
     final offlineProfile = ref.watch(sessionProvider.select((s) => s.offlineProfile));
     final online = ref.watch(onlineProvider);
     final tabs = tabsFor(experience);
+    // Unread messages show on the tab that holds the Messages entry: the last one (More, or Profile for students).
+    final chatUnread = ref.watch(chatUnreadProvider);
     final index = shell.currentIndex.clamp(0, tabs.length - 1);
+    final sharingBus = ref.watch(sharingActiveProvider);
+    // One login per family: another child has unread items, shown as a dot on the Profile tab (where "Your children" is).
+    final otherChildUnread = ref.watch(otherChildUnreadProvider);
+
+    final destinations = [
+      for (final (i, t) in tabs.indexed)
+        NavDestination(
+          label: t.label,
+          icon: t.icon,
+          selectedIcon: t.selectedIcon,
+          badge: i == tabs.length - 1 && chatUnread > 0 ? chatUnread : null,
+          dotLabel: i == tabs.length - 1 && otherChildUnread && experience == Experience.student ? 'another child has unread items' : null,
+        ),
+    ];
+    void select(int i) => shell.goBranch(i, initialLocation: i == shell.currentIndex);
+    final size = MediaQuery.sizeOf(context);
+    final sideNav = size.width >= kSideNavFrom && size.width > size.height;
 
     return SecureScope(
       secure: tabs[index].sensitive,
       child: Scaffold(
-        body: Column(
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!online || offlineProfile) const SafeArea(bottom: false, child: OfflineBanner(visible: true)),
+            if (sideNav) AppSideNav(index: index, destinations: destinations, onSelected: select),
             Expanded(
-              child: MediaQuery.removePadding(context: context, removeTop: !online || offlineProfile, child: shell),
+              child: MediaQuery.removePadding(
+                context: context,
+                removeLeft: sideNav,
+                child: Column(
+                  children: [
+                    if (!online || offlineProfile) const SafeArea(bottom: false, child: OfflineBanner(visible: true)),
+                    // A driver sharing the bus location sees this on every screen, for as long as it is on.
+                    if (sharingBus)
+                      SafeArea(
+                        top: online && !offlineProfile,
+                        bottom: false,
+                        child: const Padding(padding: EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, Gaps.sm), child: SharingBanner()),
+                      ),
+                    Expanded(
+                      // Scrolled content fades out under the status bar / camera notch instead of printing over the clock and icons.
+                      child: StatusBarScrim(
+                        key: ValueKey(index),
+                        enabled: online && !offlineProfile && !sharingBus,
+                        child: MediaQuery.removePadding(context: context, removeTop: !online || offlineProfile || sharingBus, child: shell),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
-        bottomNavigationBar: AppBottomNav(
-          index: index,
-          destinations: [for (final t in tabs) NavDestination(label: t.label, icon: t.icon, selectedIcon: t.selectedIcon)],
-          onSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-        ),
+        bottomNavigationBar: sideNav ? null : AppBottomNav(index: index, destinations: destinations, onSelected: select),
       ),
     );
   }

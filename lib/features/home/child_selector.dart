@@ -34,7 +34,8 @@ final selectedChildProvider = Provider<LinkedChild?>((ref) {
   return null;
 });
 
-/// Horizontal switcher of linked children: outlined chips, the selected one in brand tint.
+/// Horizontal switcher of linked children: avatar chips (pill, white with a hairline), the selected one filled with the brand.
+/// (`ChildSwitchSheet` in the design system is the sheet version for a longer list.)
 class ChildSelector extends ConsumerWidget {
   const ChildSelector({super.key});
 
@@ -49,7 +50,7 @@ class ChildSelector extends ConsumerWidget {
     // The chips keep up to 130% text size; the strip grows with it instead of clipping.
     final scale = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3).scale(14) / 14;
     return SizedBox(
-      height: 52 * scale.clamp(1.0, 1.3),
+      height: 56 * scale.clamp(1.0, 1.3),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: Gaps.page),
@@ -62,30 +63,33 @@ class ChildSelector extends ConsumerWidget {
             selected: isSel,
             button: true,
             label: 'Show ${child.name}',
-            child: InkWell(
-              borderRadius: Radii.field,
+            child: PressScale(
+              scale: .96,
+              haptic: true,
               onTap: () => ref.read(selectedChildIdProvider.notifier).select(child.studentId),
               child: AnimatedContainer(
                 duration: Motion.fast,
-                padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
+                curve: Motion.standard,
+                padding: const EdgeInsets.fromLTRB(8, 6, 16, 6),
                 decoration: BoxDecoration(
-                  color: isSel ? t.brand.tint : t.surface,
-                  borderRadius: Radii.field,
-                  border: Border.all(color: isSel ? t.brand.solid.withValues(alpha: .5) : t.border),
+                  color: isSel ? t.brand.solid : t.surface,
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                  border: Border.all(color: isSel ? t.brand.solid : t.border),
+                  boxShadow: isSel ? const [] : t.shadowCard,
                 ),
                 child: MediaQuery.withClampedTextScaling(
                   maxScaleFactor: 1.3,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      UserAvatar(name: child.name, url: child.photoUrl, size: 32),
-                      const SizedBox(width: 8),
+                      UserAvatar(name: child.name, url: child.photoUrl, size: 36),
+                      const SizedBox(width: 10),
                       Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(child.firstName, style: context.text.labelLarge?.copyWith(color: isSel ? t.brand.solid : t.text, height: 1.1)),
-                          Text(child.classLabel, style: context.text.labelSmall?.copyWith(color: t.textSecondary, height: 1.2)),
+                          Text(child.firstName, style: context.text.labelLarge?.copyWith(color: isSel ? t.brand.onSolid : t.text, fontWeight: FontWeight.w600, height: 1.1)),
+                          Text(child.classLabel, style: context.text.labelSmall?.copyWith(color: isSel ? t.brand.onSolid.withValues(alpha: .86) : t.textSecondary, height: 1.2)),
                         ],
                       ),
                     ],

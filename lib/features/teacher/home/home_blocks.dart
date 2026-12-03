@@ -13,6 +13,116 @@ import '../../../router/routes.dart';
 import '../../../router/routes_teacher.dart';
 import '../../workspace/workspace.dart';
 
+/// Section headers sit inside the home's page padding, so they only need vertical space.
+const _headerPad = EdgeInsets.fromLTRB(0, Gaps.xl, 0, Gaps.sm);
+
+bool _large(BuildContext context) => MediaQuery.textScalerOf(context).scale(14) > 14 * 1.5;
+
+// ───────────────────────────── hero: what needs attention ─────────────────────────────
+
+/// One thing waiting for the teacher: shown in the hero summary and used for its call to action.
+class _Task {
+  const _Task({required this.detail, required this.cta, required this.onTap});
+  final String detail;
+  final String cta;
+  final VoidCallback onTap;
+}
+
+/// The one hero of the teacher home: "3 pending tasks" when something waits (attendance still to mark, homework to review, marks to
+/// enter, student leave to decide), otherwise the class in progress, the next class, or a calm "all caught up".
+class TeacherHero extends StatelessWidget {
+  const TeacherHero({super.key, required this.d, required this.canAttendance, required this.canHomework, required this.canMarks});
+  final TeacherDashboard d;
+  final bool canAttendance;
+  final bool canHomework;
+  final bool canMarks;
+
+  @override
+  Widget build(BuildContext context) {
+    final att = d.attendance;
+    final unmarked = att.items.where((i) => !i.marked).toList();
+    final tasks = <_Task>[
+      if (canAttendance && att.isWorkingDay && att.pendingCount > 0)
+        _Task(
+          detail: '${plural(att.pendingCount, 'class', 'classes')} to mark',
+          cta: 'Mark attendance',
+          onTap: () => unmarked.length == 1 ? context.push(TeacherRoutes.rollCall(unmarked.first.sectionId, periodId: unmarked.first.periodId, half: unmarked.first.half)) : context.go(Routes.tab(2)),
+        ),
+      if (canHomework && d.toReviewCount > 0) _Task(detail: '${plural(d.toReviewCount, 'submission')} to review', cta: 'Review submissions', onTap: () => context.go(Routes.tab(3))),
+      if (canMarks && d.marksPending > 0) _Task(detail: '${plural(d.marksPending, 'mark sheet')} to fill', cta: 'Enter marks', onTap: () => context.push(TeacherRoutes.marks)),
+      if (d.pendingLeaveCount > 0) _Task(detail: '${plural(d.pendingLeaveCount, 'leave request')} to decide', cta: 'Decide on leave', onTap: () => context.push(TeacherRoutes.studentLeave)),
+    ];
+    if (tasks.isNotEmpty) {
+      return HeroCard(
+        eyebrow: 'Needs your attention',
+        title: plural(tasks.length, 'pending task'),
+        subtitle: [...tasks.take(2).map((t) => t.detail), if (tasks.length > 2) '+${tasks.length - 2} more'].join('  ·  '),
+        ctaLabel: tasks.first.cta,
+        onCta: tasks.first.onTap,
+        trailing: const HeroGlyph(icon: Icons.checklist_rounded),
+        playOnceKey: 'teacher-home-hero',
+      );
+    }
+    final day = d.timetable;
+    final now = day.current;
+    final p = now ?? day.next;
+    if (p != null && !p.isBreak && !p.isFree) {
+      final title = [p.subjectName ?? p.periodName, if (p.sectionName != null) p.sectionName!].join(' · ');
+      final sectionId = p.sectionId;
+      return HeroCard(
+        eyebrow: now != null ? 'Happening now' : 'Up next',
+        title: title,
+        subtitle: [formatTimeRange(p.startTime, p.endTime), if (p.room != null) 'Room ${p.room}'].join('  ·  '),
+        ctaLabel: sectionId == null ? null : 'Open class',
+        onCta: sectionId == null ? null : () => context.push(TeacherRoutes.section(sectionId)),
+        trailing: const HeroGlyph(icon: Icons.menu_book_rounded),
+        playOnceKey: 'teacher-home-hero',
+      );
+    }
+    return const HeroCard(
+      tone: HeroTone.soft,
+      eyebrow: 'All caught up',
+      title: 'Nothing needs you right now',
+      subtitle: 'Attendance, homework and marks are up to date.',
+      trailing: HeroGlyph(icon: Icons.task_alt_rounded, tone: HeroTone.soft),
+      playOnceKey: 'teacher-home-hero',
+    );
+  }
+}
+
+// ───────────────────────────── quick actions ─────────────────────────────
+
+/// Shortcuts to the screens a teacher opens most. Each is shown only when the role may use it; counts come from the dashboard.
+class TeacherQuickActions extends StatelessWidget {
+  const TeacherQuickActions({super.key, required this.d, required this.canAttendance, required this.canHomework, required this.canHomeworkCreate, required this.canMarks});
+  final TeacherDashboard d;
+  final bool canAttendance;
+  final bool canHomework;
+  final bool canHomeworkCreate;
+  final bool canMarks;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final actions = [
+      if (canAttendance)
+        QuickAction(
+          icon: Icons.fact_check_rounded,
+          label: 'Mark attendance',
+          color: t.chart[0],
+          badge: d.attendance.isWorkingDay ? d.attendance.pendingCount : 0,
+          onTap: () => context.go(Routes.tab(2)),
+        ),
+      if (canHomeworkCreate) QuickAction(icon: Icons.edit_note_rounded, label: 'Create homework', color: t.chart[1], onTap: () => context.push(TeacherRoutes.homeworkNew)),
+      if (canHomework) QuickAction(icon: Icons.rate_review_rounded, label: 'Review submissions', color: t.chart[2], badge: d.toReviewCount, onTap: () => context.go(Routes.tab(3))),
+      if (canMarks) QuickAction(icon: Icons.grading_rounded, label: 'Enter marks', color: t.chart[3], badge: d.marksPending, onTap: () => context.push(TeacherRoutes.marks)),
+      QuickAction(icon: Icons.calendar_view_week_rounded, label: 'Timetable', color: t.chart[4], onTap: () => context.push(TeacherRoutes.timetable)),
+      QuickAction(icon: Icons.event_busy_rounded, label: 'Student leave', color: t.chart[5], badge: d.pendingLeaveCount, onTap: () => context.push(TeacherRoutes.studentLeave)),
+    ];
+    return QuickActionsGrid(actions: actions);
+  }
+}
+
 // ───────────────────────────── attendance to mark ─────────────────────────────
 
 /// Sections still to be marked today, one tap from the roll call.
@@ -24,25 +134,33 @@ class AttendanceDueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final items = [...attendance.items]..sort((a, b) => a.marked == b.marked ? 0 : (a.marked ? 1 : -1));
+    final pending = attendance.pendingCount;
+    final hasRows = attendance.isWorkingDay && items.isNotEmpty;
     final Widget body;
     if (!attendance.isWorkingDay) {
-      body = QuietLine(attendance.holiday == null ? 'No school today. Attendance is not taken.' : 'Holiday: ${attendance.holiday}. Attendance is not taken.', icon: Icons.beach_access_outlined);
+      body = QuietCard(
+        attendance.holiday == null ? 'No school today. Attendance is not taken.' : 'Holiday: ${attendance.holiday}. Attendance is not taken.',
+        icon: Icons.beach_access_outlined,
+        color: t.chart[3],
+      );
     } else if (items.isEmpty) {
-      body = const QuietLine('You do not take attendance for any class today.', icon: Icons.fact_check_outlined);
+      body = const QuietCard('You do not take attendance for any class today.', icon: Icons.fact_check_outlined);
     } else {
-      body = Column(children: [for (final (i, it) in items.indexed) ...[if (i > 0) const Divider(), _AttendanceRow(item: it, date: attendance.date)]]);
+      body = TileStack(
+        children: [for (final it in items) _AttendanceRow(item: it, date: attendance.date)],
+      );
     }
-    final pending = attendance.pendingCount;
-    return SectionCard(
-      title: 'Attendance',
-      action: 'All',
-      onAction: () => context.go(Routes.tab(2)),
-      trailing: !attendance.isWorkingDay || items.isEmpty
-          ? null
-          : (pending > 0 ? StatusChip('$pending to mark', tone: StatusTone.warning, icon: Icons.pending_actions_rounded) : const StatusChip('All marked', tone: StatusTone.success, icon: Icons.check_rounded)),
-      padding: EdgeInsets.fromLTRB(attendance.isWorkingDay && items.isNotEmpty ? 0 : Gaps.lg, 0, attendance.isWorkingDay && items.isNotEmpty ? 0 : Gaps.lg, Gaps.sm),
-      semanticLabel: pending > 0 ? 'Attendance. $pending of your classes are not marked yet.' : null,
-      child: DefaultTextStyle.merge(style: TextStyle(color: t.text), child: body),
+    final chip = !hasRows
+        ? null
+        : (pending > 0
+              ? StatusChip('$pending to mark', tone: StatusTone.warning, icon: Icons.pending_actions_rounded)
+              : const StatusChip('All marked', tone: StatusTone.success, icon: Icons.check_rounded));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeadRow(title: 'Attendance', chip: chip, action: 'All', onAction: () => context.go(Routes.tab(2))),
+        body,
+      ],
     );
   }
 }
@@ -57,54 +175,55 @@ class _AttendanceRow extends StatelessWidget {
     final t = context.tokens;
     final c = item.counts;
     final detail = [
-      if (item.periodName != null) item.periodName!,
+      if (item.periodLabel != null) item.periodLabel!,
       if (item.subjectName != null) item.subjectName!,
       if (item.marked && c != null) '${c.present + c.late + c.halfDay} here, ${c.absent} absent' else plural(item.strength, 'student'),
     ].join('  ·  ');
-    return Semantics(
-      button: true,
-      label: '${item.sectionName}. ${item.marked ? 'Marked' : 'Not marked yet. Open the roll call'}. $detail',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: () => context.push(TeacherRoutes.rollCall(item.sectionId, periodId: item.periodId)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Gaps.lg, vertical: Gaps.sm),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(item.sectionName, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-                      Text(detail, style: context.text.bodySmall),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: Gaps.sm),
-                if (item.marked)
-                  const StatusChip('Marked', tone: StatusTone.success, icon: Icons.check_rounded)
-                else
-                  Container(
-                    constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
-                    padding: const EdgeInsets.symmetric(horizontal: Gaps.md),
-                    decoration: BoxDecoration(color: t.brand.soft, borderRadius: Radii.field),
-                    alignment: Alignment.center,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.fact_check_outlined, size: 18, color: t.brand.ink), const SizedBox(width: 6), Text('Roll call', style: context.text.labelMedium?.copyWith(color: t.brand.ink))]),
-                  ),
-              ],
+    return AppListTile(
+      icon: item.marked ? Icons.check_circle_rounded : Icons.fact_check_outlined,
+      color: item.marked ? t.success : null,
+      title: item.title,
+      subtitle: detail,
+      semanticLabel: '${item.title}. ${item.marked ? 'Marked' : 'Not marked yet. Open the roll call'}. $detail',
+      onTap: () => context.push(TeacherRoutes.rollCall(item.sectionId, periodId: item.periodId, half: item.half)),
+      trailing: item.marked ? const StatusChip('Marked', tone: StatusTone.success, icon: Icons.check_rounded) : const _RollCallPill(),
+    );
+  }
+}
+
+class _RollCallPill extends StatelessWidget {
+  const _RollCallPill();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 36),
+      padding: const EdgeInsets.symmetric(horizontal: Gaps.md),
+      decoration: BoxDecoration(color: t.brand.soft, borderRadius: BorderRadius.circular(Radii.pill)),
+      alignment: Alignment.center,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.fact_check_outlined, size: 16, color: t.brand.ink),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              'Roll call',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.labelMedium?.copyWith(color: t.brand.ink, fontWeight: FontWeight.w600),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-// ───────────────────────────── today's timetable ─────────────────────────────
+// ───────────────────────────── today's classes ─────────────────────────────
 
-/// Today's lessons. The current period is highlighted with the brand soft tint and a "Now" chip.
+/// Today's lessons as cards. The class in progress carries a live dot and a brand wash; finished ones fade back.
 class TodayTimetableCard extends StatelessWidget {
   const TodayTimetableCard({super.key, required this.day});
   final TeacherDay day;
@@ -114,19 +233,20 @@ class TodayTimetableCard extends StatelessWidget {
     final t = context.tokens;
     final Widget body;
     if (!day.isWorkingDay) {
-      body = const Padding(padding: EdgeInsets.all(Gaps.sm), child: QuietLine('No school today.', icon: Icons.beach_access_outlined));
+      body = QuietCard('No school today.', icon: Icons.beach_access_outlined, color: t.chart[3]);
     } else if (day.entries.isEmpty) {
-      body = const Padding(padding: EdgeInsets.all(Gaps.sm), child: QuietLine('You have no lessons today.', icon: Icons.event_available_outlined));
+      body = const QuietCard('You have no lessons today.', icon: Icons.event_available_outlined);
     } else {
-      body = Column(children: [for (final e in day.entries) _PeriodRow(period: e, isNext: day.next != null && e.periodId == day.next!.periodId && !e.isBreak)]);
+      body = TileStack(
+        children: [for (final e in day.entries) _PeriodRow(period: e, isNext: day.next != null && e.periodId == day.next!.periodId && !e.isBreak)],
+      );
     }
-    return SectionCard(
-      title: 'Today',
-      action: 'Week',
-      onAction: () => context.push(TeacherRoutes.timetable),
-      padding: const EdgeInsets.fromLTRB(Gaps.sm, 0, Gaps.sm, Gaps.sm),
-      trailing: day.current != null ? Padding(padding: const EdgeInsets.only(right: Gaps.xs), child: StatusChip('Now: ${day.current!.subjectName ?? day.current!.periodName}', tone: StatusTone.brand, icon: Icons.play_arrow_rounded)) : null,
-      child: DefaultTextStyle.merge(style: TextStyle(color: t.text), child: body),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(title: 'Today\'s classes', padding: _headerPad, action: 'Week', onAction: () => context.push(TeacherRoutes.timetable)),
+        body,
+      ],
     );
   }
 }
@@ -141,48 +261,81 @@ class _PeriodRow extends StatelessWidget {
     final t = context.tokens;
     final p = period;
     final past = p.state == 'past';
-    final String title;
-    final String? note;
     if (p.isBreak) {
-      title = p.periodName;
-      note = null;
-    } else {
-      title = [p.subjectName ?? p.periodName, if (p.sectionName != null) p.sectionName!].join(' · ');
-      note = p.isFree
-          ? 'Free: ${p.substituteTeacherName ?? 'another teacher'} is covering your class'
-          : p.isCovering
-          ? 'You are covering this lesson'
-          : [if (p.room != null) 'Room ${p.room}', if (p.substituted && p.substituteTeacherName != null) 'Cover: ${p.substituteTeacherName}'].join('  ·  ');
-    }
-    final tappable = !p.isBreak && !p.isFree && p.sectionId != null;
-    final row = Container(
-      margin: const EdgeInsets.symmetric(vertical: 1),
-      padding: const EdgeInsets.symmetric(horizontal: Gaps.sm, vertical: 10),
-      constraints: const BoxConstraints(minHeight: 52),
-      decoration: BoxDecoration(color: p.isCurrent ? t.brand.soft : null, borderRadius: BorderRadius.circular(Radii.md)),
-      child: Row(
-        children: [
-          SizedBox(width: 76, child: Text(formatClock(p.startTime), style: context.text.labelMedium?.copyWith(color: t.textSecondary, fontFeatures: const [FontFeature.tabularFigures()]))),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: context.text.bodyMedium?.copyWith(fontWeight: p.isBreak ? FontWeight.w400 : FontWeight.w500, color: p.isBreak || past || p.isFree ? t.textTertiary : t.text)),
-                if (note != null && note.isNotEmpty) Text(note, style: context.text.bodySmall?.copyWith(color: p.isFree || p.isCovering ? t.warning : null)),
-              ],
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: Gaps.xs),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.free_breakfast_outlined, size: 16, color: t.textTertiary),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                '${p.periodName}  ·  ${formatClock(p.startTime)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.labelMedium?.copyWith(color: t.textTertiary),
+              ),
             ),
-          ),
-          if (p.isCurrent)
-            const StatusChip('Now', tone: StatusTone.accent, icon: Icons.play_arrow_rounded)
-          else if (isNext)
-            const StatusChip('Next', icon: Icons.schedule_rounded)
-          else if (p.isFree)
-            const StatusChip('Free', tone: StatusTone.info, icon: Icons.free_breakfast_outlined),
-        ],
+          ],
+        ),
+      );
+    }
+    final title = [p.subjectName ?? p.periodName, if (p.sectionName != null) p.sectionName!].join(' · ');
+    final note = p.isFree
+        ? 'Free: ${p.substituteTeacherName ?? 'another teacher'} is covering your class'
+        : p.isCovering
+        ? 'You are covering this lesson'
+        : [if (p.room != null) 'Room ${p.room}', if (p.substituted && p.substituteTeacherName != null) 'Cover: ${p.substituteTeacherName}'].join('  ·  ');
+    final tappable = !p.isFree && p.sectionId != null;
+    final large = _large(context);
+    final Widget? trailing = p.isCurrent
+        ? const NowPill()
+        : isNext
+        ? const StatusChip('Next', icon: Icons.schedule_rounded)
+        : p.isFree
+        ? const StatusChip('Free', tone: StatusTone.info, icon: Icons.free_breakfast_outlined)
+        : null;
+    final tile = AppListTile(
+      leading: large ? null : _TimeBlock(start: p.startTime, end: p.endTime, current: p.isCurrent),
+      title: title,
+      subtitle: [if (large) formatTimeRange(p.startTime, p.endTime), if (note.isNotEmpty) note].join('\n'),
+      selected: p.isCurrent,
+      trailing: trailing,
+      semanticLabel: tappable ? '$title, ${formatTimeRange(p.startTime, p.endTime)}. Open class' : null,
+      onTap: tappable ? () => context.push(TeacherRoutes.section(p.sectionId!)) : null,
+    );
+    return past ? Opacity(opacity: .66, child: tile) : tile;
+  }
+}
+
+class _TimeBlock extends StatelessWidget {
+  const _TimeBlock({required this.start, required this.end, required this.current});
+  final String start;
+  final String end;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final style = context.text.labelMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    return SizedBox(
+      width: 62,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              formatClock(start),
+              style: style?.copyWith(color: current ? t.brand.ink : t.text, fontWeight: FontWeight.w700),
+            ),
+            Text(formatClock(end), style: style?.copyWith(color: t.textTertiary)),
+          ],
+        ),
       ),
     );
-    if (!tappable) return row;
-    return Semantics(button: true, label: '$title, ${formatTimeRange(p.startTime, p.endTime)}. Open class', excludeSemantics: true, child: InkWell(borderRadius: BorderRadius.circular(Radii.md), onTap: () => context.push(TeacherRoutes.section(p.sectionId!)), child: row));
   }
 }
 
@@ -196,40 +349,46 @@ class TodoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final rows = <Widget>[
-      if (canHomework && d.toReviewCount > 0) _TodoRow(icon: Icons.rate_review_outlined, title: 'Homework to review', detail: '${plural(d.toReviewCount, 'submission')} waiting', count: d.toReviewCount, onTap: () => context.go(Routes.tab(3))),
-      if (canMarks && d.marksPending > 0)
-        _TodoRow(
-          icon: Icons.grading_rounded,
-          title: 'Marks to enter',
-          detail: d.marksReturned > 0 ? '${d.marksPending} ${d.marksPending == 1 ? 'sheet' : 'sheets'}, ${d.marksReturned} returned with a note' : plural(d.marksPending, 'sheet'),
-          count: d.marksPending,
-          onTap: () => context.push(TeacherRoutes.marks),
-          warn: d.marksReturned > 0,
+      if (canHomework && d.toReviewCount > 0)
+        AppListTile(
+          icon: Icons.rate_review_rounded,
+          color: t.chart[2],
+          title: 'Homework to review',
+          subtitle: '${plural(d.toReviewCount, 'submission')} waiting',
+          badge: d.toReviewCount,
+          onTap: () => context.go(Routes.tab(3)),
         ),
-      if (d.pendingLeaveCount > 0) _TodoRow(icon: Icons.event_busy_outlined, title: 'Student leave to decide', detail: 'For the classes you lead', count: d.pendingLeaveCount, onTap: () => context.push(TeacherRoutes.studentLeave)),
+      if (canMarks && d.marksPending > 0)
+        AppListTile(
+          icon: Icons.grading_rounded,
+          color: t.chart[3],
+          title: 'Marks to enter',
+          subtitle: d.marksReturned > 0 ? '${d.marksPending} ${d.marksPending == 1 ? 'sheet' : 'sheets'}, ${d.marksReturned} returned with a note' : plural(d.marksPending, 'sheet'),
+          badge: d.marksPending,
+          onTap: () => context.push(TeacherRoutes.marks),
+        ),
+      if (d.pendingLeaveCount > 0)
+        AppListTile(
+          icon: Icons.event_busy_rounded,
+          color: t.chart[5],
+          title: 'Student leave to decide',
+          subtitle: 'For the classes you lead',
+          badge: d.pendingLeaveCount,
+          onTap: () => context.push(TeacherRoutes.studentLeave),
+        ),
       if (canMarks)
         for (final m in d.marks.take(3)) _MarksItemRow(m),
     ];
-    return SectionCard(
-      title: 'To do',
-      padding: EdgeInsets.only(bottom: rows.isEmpty ? Gaps.sm : 0, left: rows.isEmpty ? Gaps.lg : 0, right: rows.isEmpty ? Gaps.lg : 0),
-      child: rows.isEmpty ? const QuietLine('Nothing waiting for you. Nice.', icon: Icons.task_alt_rounded) : Column(children: [for (final (i, r) in rows.indexed) ...[if (i > 0) const Divider(indent: Gaps.lg), r]]),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(title: 'To do', padding: _headerPad),
+        rows.isEmpty ? const QuietCard('Nothing waiting for you. Nice.', icon: Icons.task_alt_rounded) : TileStack(children: rows),
+      ],
     );
   }
-}
-
-class _TodoRow extends StatelessWidget {
-  const _TodoRow({required this.icon, required this.title, required this.detail, required this.count, required this.onTap, this.warn = false});
-  final IconData icon;
-  final String title;
-  final String detail;
-  final int count;
-  final VoidCallback onTap;
-  final bool warn;
-
-  @override
-  Widget build(BuildContext context) => ListRow(title: title, subtitle: detail, leading: icon, onTap: onTap, trailing: StatusChip('$count', tone: warn ? StatusTone.warning : StatusTone.brand));
 }
 
 class _MarksItemRow extends StatelessWidget {
@@ -237,11 +396,11 @@ class _MarksItemRow extends StatelessWidget {
   final MarksTodo m;
 
   @override
-  Widget build(BuildContext context) => ListRow(
+  Widget build(BuildContext context) => AppListTile(
+    icon: Icons.edit_note_rounded,
+    color: context.tokens.chart[3],
     title: '${m.subject} · ${m.sectionName}',
     subtitle: m.examName,
-    leading: Icons.edit_note_rounded,
-    dense: true,
     onTap: () => context.push(TeacherRoutes.marksSheet(m.sheetId)),
     trailing: m.returned ? const StatusChip('Returned', tone: StatusTone.warning, icon: Icons.undo_rounded) : const StatusChip('Draft', icon: Icons.edit_outlined),
   );
@@ -254,27 +413,27 @@ class DueSoonCard extends StatelessWidget {
   final List<HomeworkEntry> items;
 
   @override
-  Widget build(BuildContext context) => SectionCard(
-    title: 'Homework due soon',
-    action: 'All',
-    onAction: () => context.go(Routes.tab(3)),
-    padding: EdgeInsets.only(bottom: items.isEmpty ? Gaps.sm : 0, left: items.isEmpty ? Gaps.lg : 0, right: items.isEmpty ? Gaps.lg : 0),
-    child: items.isEmpty
-        ? const QuietLine('Nothing of yours is due in the next three days.', icon: Icons.assignment_turned_in_outlined)
-        : Column(
-            children: [
-              for (final (i, h) in items.take(3).indexed) ...[
-                if (i > 0) const Divider(indent: Gaps.lg),
-                ListRow(
-                  title: h.title,
-                  subtitle: '${h.sectionTitle} · ${h.subjectName} · ${dueLabel(h.dueAt)}${h.stats == null ? '' : ' · ${h.stats!.handedIn} of ${h.stats!.totalStudents} handed in'}',
-                  leading: Icons.assignment_outlined,
-                  onTap: () => context.push(TeacherRoutes.homework(h.id)),
-                  trailing: h.stats != null && h.stats!.toReview > 0 ? StatusChip('${h.stats!.toReview} to review', tone: StatusTone.brand) : null,
-                ),
-              ],
-            ],
-          ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHeader(title: 'Homework due soon', padding: _headerPad, action: 'All', onAction: () => context.go(Routes.tab(3))),
+      if (items.isEmpty)
+        const QuietCard('Nothing of yours is due in the next three days.', icon: Icons.assignment_turned_in_outlined)
+      else
+        TileStack(
+          children: [
+            for (final h in items.take(3))
+              AppListTile(
+                icon: Icons.assignment_rounded,
+                color: context.tokens.chart[1],
+                title: h.title,
+                subtitle: '${h.sectionTitle} · ${h.subjectName} · ${dueLabel(h.dueAt)}${h.stats == null ? '' : ' · ${h.stats!.handedIn} of ${h.stats!.totalStudents} handed in'}',
+                onTap: () => context.push(TeacherRoutes.homework(h.id)),
+                trailing: h.stats != null && h.stats!.toReview > 0 ? StatusChip('${h.stats!.toReview} to review', tone: StatusTone.brand) : null,
+              ),
+          ],
+        ),
+    ],
   );
 }
 
@@ -285,27 +444,29 @@ class MeetingsCard extends StatelessWidget {
   final List<StaffMeeting> meetings;
 
   @override
-  Widget build(BuildContext context) => SectionCard(
-    title: 'Meetings',
-    action: 'All',
-    onAction: () => context.push(TeacherRoutes.meetings),
-    padding: EdgeInsets.only(bottom: meetings.isEmpty ? Gaps.sm : 0, left: meetings.isEmpty ? Gaps.lg : 0, right: meetings.isEmpty ? Gaps.lg : 0),
-    child: meetings.isEmpty
-        ? const QuietLine('No meetings coming up.', icon: Icons.handshake_outlined)
-        : Column(
-            children: [
-              for (final (i, m) in meetings.take(3).indexed) ...[
-                if (i > 0) const Divider(indent: Gaps.lg),
-                ListRow(
-                  title: m.studentName,
-                  subtitle: [if (m.when != null) fmtDateTime(m.when!), m.modeLabel, m.topic].join('  ·  '),
-                  leading: Icons.handshake_outlined,
-                  onTap: () => context.push(TeacherRoutes.meetings),
-                  trailing: m.status == 'requested' ? const StatusChip('Needs a reply', tone: StatusTone.warning, icon: Icons.reply_rounded) : const StatusChip('Confirmed', tone: StatusTone.success, icon: Icons.check_rounded),
-                ),
-              ],
-            ],
-          ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHeader(title: 'Meetings', padding: _headerPad, action: 'All', onAction: () => context.push(TeacherRoutes.meetings)),
+      if (meetings.isEmpty)
+        const QuietCard('No meetings coming up.', icon: Icons.handshake_outlined)
+      else
+        TileStack(
+          children: [
+            for (final m in meetings.take(3))
+              AppListTile(
+                icon: Icons.handshake_rounded,
+                color: context.tokens.chart[4],
+                title: m.studentName,
+                subtitle: [if (m.when != null) fmtDateTime(m.when!), m.modeLabel, m.topic].join('  ·  '),
+                onTap: () => context.push(TeacherRoutes.meetings),
+                trailing: m.status == 'requested'
+                    ? const StatusChip('Needs a reply', tone: StatusTone.warning, icon: Icons.reply_rounded)
+                    : const StatusChip('Confirmed', tone: StatusTone.success, icon: Icons.check_rounded),
+              ),
+          ],
+        ),
+    ],
   );
 }
 
@@ -318,26 +479,32 @@ class TeacherAnnouncementsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = block.latest.take(3).toList();
-    return SectionCard(
-      title: 'Announcements',
-      action: 'All',
-      onAction: () => context.push(TeacherRoutes.announcements),
-      padding: EdgeInsets.only(bottom: items.isEmpty ? Gaps.sm : Gaps.xs, left: items.isEmpty ? Gaps.lg : 0, right: items.isEmpty ? Gaps.lg : 0),
-      child: Column(
-        children: [
-          if (block.unreadCount > 0) Padding(padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.xs), child: Align(alignment: Alignment.centerLeft, child: StatusChip('${block.unreadCount} unread', tone: StatusTone.brand))),
-          if (items.isEmpty) const QuietLine('No announcements yet.', icon: Icons.campaign_outlined),
-          for (final Announcement a in items)
-            ListRow(
-              title: a.title,
-              subtitle: [if (a.publishAt != null) fmtShort(a.publishAt!), ?a.authorName].join('  ·  '),
-              leading: a.urgent ? Icons.priority_high_rounded : Icons.campaign_outlined,
-              dense: true,
-              onTap: () => context.push(TeacherRoutes.announcements),
-              trailing: a.urgent ? const StatusChip('Urgent', tone: StatusTone.danger, icon: Icons.priority_high_rounded) : (!a.read ? const StatusChip('New', tone: StatusTone.brand) : null),
-            ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeadRow(
+          title: 'Announcements',
+          chip: block.unreadCount > 0 ? StatusChip('${block.unreadCount} unread', tone: StatusTone.brand) : null,
+          action: 'All',
+          onAction: () => context.push(TeacherRoutes.announcements),
+        ),
+        if (items.isEmpty)
+          const QuietCard('No announcements yet.', icon: Icons.campaign_outlined)
+        else
+          TileStack(
+            children: [
+              for (final Announcement a in items)
+                AppListTile(
+                  icon: a.urgent ? Icons.priority_high_rounded : Icons.campaign_rounded,
+                  color: a.urgent ? context.tokens.danger : context.tokens.chart[0],
+                  title: a.title,
+                  subtitle: [if (a.publishAt != null) fmtShort(a.publishAt!), ?a.authorName].join('  ·  '),
+                  onTap: () => context.push(TeacherRoutes.announcements),
+                  trailing: a.urgent ? const StatusChip('Urgent', tone: StatusTone.danger, icon: Icons.priority_high_rounded) : (!a.read ? const StatusChip('New', tone: StatusTone.brand) : null),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }
@@ -351,17 +518,24 @@ class ComingUpCard extends StatelessWidget {
     // Own homework deadlines are already shown above; keep events, holidays and exams.
     final rows = items.where((c) => c.kind != CalendarKind.homeworkDue).take(4).toList();
     if (rows.isEmpty) return const SizedBox.shrink();
-    return SectionCard(
-      title: 'Coming up',
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          for (final (i, c) in rows.indexed) ...[
-            if (i > 0) const Divider(indent: Gaps.lg),
-            ListRow(title: c.title, subtitle: [relativeDay(c.date), if (c.startTime != null) formatClock(c.startTime), if (c.location != null) c.location!].join('  ·  '), leading: Icons.event_outlined, dense: true, chevron: false, trailing: StatusChip(c.kind.label)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(title: 'Coming up', padding: _headerPad),
+        TileStack(
+          children: [
+            for (final c in rows)
+              AppListTile(
+                icon: Icons.event_rounded,
+                color: context.tokens.chart[2],
+                title: c.title,
+                subtitle: [relativeDay(c.date), if (c.startTime != null) formatClock(c.startTime), if (c.location != null) c.location!].join('  ·  '),
+                chevron: false,
+                trailing: StatusChip(c.kind.label),
+              ),
           ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

@@ -22,7 +22,9 @@ class TabBody extends ConsumerWidget {
     final spec = tabs[index.clamp(0, tabs.length - 1)];
     // Permission / school-feature gating applies to every tab, including feature-owned ones.
     final blocked = TabScreen.blockedView(spec, ref.watch(sessionProvider));
-    if (blocked != null) return Column(children: [PageHeader(title: spec.title, subtitle: spec.subtitle), Expanded(child: blocked)]);
+    if (blocked != null) {
+      return Column(children: [PageHeader(title: spec.title, subtitle: spec.subtitle), Expanded(child: blocked)]);
+    }
     // A role's feature screen wins over the default for this tab.
     final custom = spec.builder;
     if (custom != null) return custom(context);

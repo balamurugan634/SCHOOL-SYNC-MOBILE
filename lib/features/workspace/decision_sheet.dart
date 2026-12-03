@@ -26,10 +26,8 @@ Future<bool> showDecisionSheet(
   bool noteRequiredOnApprove = false,
   String noteLabel = 'Note (optional)',
 }) async {
-  final res = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  final res = await showAppSheet<bool>(
+    context,
     builder: (_) => _DecisionBody(
       title: title,
       details: details,

@@ -35,7 +35,10 @@ class InfoBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon ?? ic, color: p.fg, size: 20)),
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(icon ?? ic, color: p.fg, size: 20),
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Padding(
@@ -43,19 +46,37 @@ class InfoBanner extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (title != null) Text(title!, style: context.text.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w600)),
-                    Text(message, style: context.text.bodySmall?.copyWith(color: fg, fontSize: 14, height: 20 / 14)),
+                    if (title != null)
+                      Text(
+                        title!,
+                        style: context.text.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w600),
+                      ),
+                    Text(
+                      message,
+                      style: context.text.bodySmall?.copyWith(color: fg, fontSize: 14, height: 20 / 14),
+                    ),
                     if (action != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
-                        child: GestureDetector(onTap: onAction, child: Text(action!, style: context.text.labelMedium?.copyWith(color: p.fg, decoration: TextDecoration.underline))),
+                        child: GestureDetector(
+                          onTap: onAction,
+                          child: Text(
+                            action!,
+                            style: context.text.labelMedium?.copyWith(color: p.fg, decoration: TextDecoration.underline),
+                          ),
+                        ),
                       ),
                   ],
                 ),
               ),
             ),
             if (onDismiss != null)
-              IconButton(onPressed: onDismiss, visualDensity: VisualDensity.compact, icon: Icon(Icons.close_rounded, color: p.fg, size: 18), tooltip: 'Dismiss'),
+              IconButton(
+                onPressed: onDismiss,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close_rounded, color: p.fg, size: 18),
+                tooltip: 'Dismiss',
+              ),
           ],
         ),
       ),

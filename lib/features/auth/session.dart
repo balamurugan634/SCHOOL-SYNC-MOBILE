@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_reset.dart';
 import '../../core/network/app_exception.dart';
 import '../../core/network/token_manager.dart';
 import '../../core/providers.dart';
@@ -11,11 +12,18 @@ import '../../core/util/app_version.dart';
 import '../../core/util/site_address.dart';
 import '../../data/models/me.dart';
 import '../../data/models/site_info.dart';
+import '../../data/repositories/family_repository.dart';
 
 enum AuthStatus { signedOut, signedIn }
 
 /// Why the person landed on the login screen without asking to.
-enum SessionNotice { expired, disabled }
+enum SessionNotice {
+  expired,
+  disabled,
+
+  /// A parent session ended because the school moved to "one login per family" (`PARENT_LOGIN_RETIRED`).
+  parentRetired,
+}
 
 /// 0 = notifications primer, 1 = biometric primer, 2 = finished.
 const primerStageNotifications = 0;
@@ -112,7 +120,9 @@ class SessionController extends Notifier<AppSession> {
     final prefs = ref.read(prefsProvider);
     final ctx = ref.read(clientContextProvider);
     final tokens = ref.read(tokenManagerProvider);
-    final minSplash = Future<void>.delayed(ref.read(splashMinDurationProvider));
+    // After a switch to another child the app starts again from what was just saved: no splash delay, no waiting for the network, no lock.
+    final restarted = ref.read(restartedProvider);
+    final minSplash = restarted ? Future<void>.value() : Future<void>.delayed(ref.read(splashMinDurationProvider));
 
     final site = await store.readSite();
     final info = site == null ? null : await store.readSiteInfo();
@@ -129,21 +139,23 @@ class SessionController extends Notifier<AppSession> {
     if (site != null && tokens.hasSession) {
       var me = await store.readMe();
       var offline = false;
-      try {
-        // Fresh profile (also proves the refresh token still works).
-        me = await ref.read(authRepositoryProvider).me().timeout(const Duration(seconds: 8));
-        unawaited(store.writeMeJson(me.raw ?? const {}));
-      } on AppException catch (e) {
-        if (e.isNetwork || e.kind == ErrorKind.server) {
+      if (!restarted) {
+        try {
+          // Fresh profile (also proves the refresh token still works).
+          me = await ref.read(authRepositoryProvider).me().timeout(const Duration(seconds: 8));
+          unawaited(store.writeMeJson(me.raw ?? const {}));
+        } on AppException catch (e) {
+          if (e.isNetwork || e.kind == ErrorKind.server) {
+            offline = true;
+          } else {
+            me = null; // session ended; _onSessionEnded already ran or token invalid
+          }
+        } on TimeoutException {
           offline = true;
-        } else {
-          me = null; // session ended; _onSessionEnded already ran or token invalid
         }
-      } on TimeoutException {
-        offline = true;
       }
       if (me != null && tokens.hasSession) {
-        next = _withUser(next, me).copyWith(offlineProfile: offline, locked: prefs.lockEnabled);
+        next = _withUser(next, me).copyWith(offlineProfile: offline, locked: !restarted && prefs.lockEnabled);
       } else {
         if (tokens.hasSession) await tokens.clear();
         await store.clearMe();
@@ -155,6 +167,7 @@ class SessionController extends Notifier<AppSession> {
     state = next.copyWith(ready: true, notice: state.notice);
     if (state.signedIn) unawaited(_afterSignedIn());
     if (site != null) unawaited(refreshSiteInfo());
+    if (restarted && state.signedIn) unawaited(refreshMe());
   }
 
   AppSession _withUser(AppSession s, Me me) {
@@ -234,8 +247,44 @@ class SessionController extends Notifier<AppSession> {
     final push = ref.read(pushServiceProvider);
     await push.start();
     if (ref.read(prefsProvider).pushEnabled && await push.isPermissionGranted()) {
+      // The device may already be registered (the server moves it to the new session on a switch): that is fine, `syncRegistration` takes it as done.
       await push.syncRegistration();
     }
+  }
+
+  bool _switching = false;
+
+  /// Switch to another child of the family (`POST /auth/family/switch`): sign in as that child, replace the saved session, and start the
+  /// whole app again from it, so nothing of the previous child stays on screen or in memory (every provider is thrown away, the router
+  /// starts at the new child's home, the live-sync socket opens with a ticket of the new user, push is registered for the new session).
+  ///
+  /// [thenOpen] is a screen to open once the new home is up (a notification tap). Throws an [AppException] when the switch is refused
+  /// (`NOT_IN_FAMILY`, `ACCOUNT_DISABLED`, network): nothing changes then and the person stays signed in as before.
+  Future<void> switchChild(String userId, {String? thenOpen}) async {
+    final current = state.me;
+    if (!state.signedIn || current == null || userId == current.id || _switching) return;
+    _switching = true;
+    try {
+      final res = await ref.read(familyRepositoryProvider).switchTo(userId);
+      final tokens = ref.read(tokenManagerProvider);
+      final previous = tokens.current; // the latest pair of the child we leave (the call above refreshed it when needed)
+      final prefs = ref.read(prefsProvider);
+      // The same phone: the notification and fingerprint questions and the welcome tour were answered already, they are not asked again for a sibling.
+      if (prefs.primersDone(current.id)) await prefs.setPrimersDone(res.user.id, true);
+      if (prefs.tourSeen(current.id)) await prefs.setTourSeen(res.user.id, true);
+      await tokens.save(res.tokens);
+      await ref.read(secureStoreProvider).writeMeJson(res.user.raw ?? const {});
+      if (previous != null) {
+        // Leave nothing of the previous child behind: end the session we walk away from (best effort; the device now belongs to the new session).
+        try {
+          await ref.read(authRepositoryProvider).revokeSessionOf(previous.accessToken).timeout(const Duration(seconds: 4));
+        } catch (_) {}
+      }
+    } finally {
+      _switching = false;
+    }
+    // Last, because it disposes this very provider: everything above must be finished.
+    ref.read(appResetProvider)(openRoute: thenOpen);
   }
 
   Future<void> refreshMe() async {
@@ -284,6 +333,11 @@ class SessionController extends Notifier<AppSession> {
   void _onSessionEnded(SessionEndReason reason) {
     if (reason == SessionEndReason.userInitiated || reason == SessionEndReason.changedSchool) return;
     unawaited(ref.read(secureStoreProvider).clearMe());
+    if (reason == SessionEndReason.parentRetired) {
+      // Also while the app is starting: a parent whose saved session can no longer be refreshed sees the reason on the sign-in screen.
+      state = state.copyWith(auth: AuthStatus.signedOut, me: null, locked: false, notice: SessionNotice.parentRetired);
+      return;
+    }
     if (!state.signedIn && state.auth == AuthStatus.signedOut) return;
     state = state.copyWith(
       auth: AuthStatus.signedOut,

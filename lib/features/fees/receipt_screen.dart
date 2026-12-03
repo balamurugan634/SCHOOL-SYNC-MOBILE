@@ -9,6 +9,7 @@ import '../../data/repositories/fees_repository.dart';
 import '../../data/repositories/files_repository.dart';
 import '../security/secure_scope.dart';
 import 'fees_providers.dart';
+import 'fees_widgets.dart';
 
 class ReceiptScreen extends ConsumerStatefulWidget {
   const ReceiptScreen({super.key, required this.paymentId});
@@ -42,17 +43,25 @@ class _ReceiptScreenState extends ConsumerState<ReceiptScreen> {
         body: AsyncBody<Receipt>(
           value: v,
           onRetry: () => ref.invalidate(receiptProvider(widget.paymentId)),
+          loading: const _ReceiptSkeleton(),
           data: (r) => RefreshScroll(
             onRefresh: () async => ref.invalidate(receiptProvider(widget.paymentId)),
             children: [
+              HeroCard(
+                tone: HeroTone.soft,
+                eyebrow: r.schoolName,
+                title: formatMinor(r.amountMinor, currency: r.currency),
+                titleWidget: Text(formatMinor(r.amountMinor, currency: r.currency), style: figureStyle(context, size: 34)),
+                subtitle: [if (r.paidAt != null) fmtDateTime(r.paidAt!), 'Receipt ${r.receiptNo}'].join('  ·  '),
+                minHeight: 110,
+                playOnceKey: 'receipt-hero',
+                trailing: IconTile(icon: Icons.verified_rounded, color: t.success, size: 64, iconSize: 32),
+                bottom: const Align(alignment: Alignment.centerLeft, child: StatusChip('Paid', tone: StatusTone.success, icon: Icons.check_rounded)),
+              ),
+              const SectionHeader(title: 'Paid by', padding: EdgeInsets.fromLTRB(4, Gaps.xl, 4, Gaps.sm)),
               AppCard(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(r.schoolName, style: context.text.labelMedium?.copyWith(color: t.textSecondary)),
-                    Text('Receipt ${r.receiptNo}', style: context.text.headlineSmall),
-                    if (r.paidAt != null) Text(fmtDateTime(r.paidAt!), style: context.text.bodySmall),
-                    const Divider(height: Gaps.xl),
                     FactRow('Student', r.studentName),
                     if (r.admissionNo != null) FactRow('Admission no.', r.admissionNo!),
                     if (r.gradeSection != null) FactRow('Class', r.gradeSection!),
@@ -60,19 +69,22 @@ class _ReceiptScreenState extends ConsumerState<ReceiptScreen> {
                   ],
                 ),
               ),
-              const GroupLabel('Paid for'),
-              RowGroup(padding: const EdgeInsets.symmetric(vertical: Gaps.xs), children: [for (final it in r.items) Padding(padding: const EdgeInsets.symmetric(horizontal: Gaps.lg), child: FactRow(it.description, formatMinor(it.amountMinor, currency: r.currency)))]),
-              const SizedBox(height: Gaps.md),
+              const SectionHeader(title: 'Paid for', padding: EdgeInsets.fromLTRB(4, Gaps.xl, 4, Gaps.sm)),
               AppCard(
-                child: Column(children: [
-                  FactRow('Amount paid', formatMinor(r.amountMinor, currency: r.currency), bold: true),
-                  FactRow('Method', _method(r.method)),
-                  if (r.reference != null) FactRow('Reference', r.reference!),
-                  if (r.receivedBy != null) FactRow('Received by', r.receivedBy!),
-                ]),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final it in r.items) FeeLine(it.description, formatMinor(it.amountMinor, currency: r.currency)),
+                    if (r.items.isNotEmpty) const Divider(height: Gaps.xl),
+                    FactRow('Method', _method(r.method)),
+                    if (r.reference != null) FactRow('Reference', r.reference!),
+                    if (r.receivedBy != null) FactRow('Received by', r.receivedBy!),
+                    FeeTotalWell(label: 'Amount paid', amount: formatMinor(r.amountMinor, currency: r.currency), tone: StatusTone.success),
+                  ],
+                ),
               ),
               const SizedBox(height: Gaps.xl),
-              SecondaryButton(label: _busy ? 'Preparing PDF' : 'Open as PDF', icon: Icons.picture_as_pdf_outlined, onPressed: _busy ? null : () => _pdf(r)),
+              PrimaryButton(label: _busy ? 'Preparing PDF' : 'Download receipt', icon: Icons.download_rounded, loading: _busy, onPressed: _busy ? null : () => _pdf(r)),
             ],
           ),
         ),
@@ -81,4 +93,22 @@ class _ReceiptScreenState extends ConsumerState<ReceiptScreen> {
   }
 
   static String _method(String m) => switch (m) { 'bank_transfer' => 'Bank transfer', 'upi' => 'UPI', _ => '${m[0].toUpperCase()}${m.substring(1)}' };
+}
+
+class _ReceiptSkeleton extends StatelessWidget {
+  const _ReceiptSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading',
+    container: true,
+    excludeSemantics: true,
+    child: const ShimmerScope(
+      child: SingleChildScrollView(
+        physics: NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 0),
+        child: Column(children: [SkeletonHero(height: 130), SizedBox(height: Gaps.xl), SkeletonCard(lines: 3), SizedBox(height: Gaps.md), SkeletonCard(lines: 3)]),
+      ),
+    ),
+  );
 }

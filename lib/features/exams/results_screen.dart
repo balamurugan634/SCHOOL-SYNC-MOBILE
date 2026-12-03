@@ -44,7 +44,7 @@ class ResultsScreen extends ConsumerWidget {
             children: [
               if ((progress.value?.length ?? 0) >= 2) _ProgressChart(points: progress.value!),
               const GroupLabel('Exams'),
-              for (final r in results) Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: _ResultCard(r: r)),
+              ...Staggered.wrap([for (final r in results) Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: _ResultCard(r: r))], once: 'results-list'),
             ],
           ),
         ),
@@ -60,31 +60,47 @@ class _ResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final pct = r.percent;
+    final good = r.result == null || r.passed;
+    final ring = pct == null
+        ? null
+        : AnimatedRing(
+            value: (pct / 100).clamp(0.0, 1.0),
+            size: 76,
+            strokeWidth: 8,
+            color: good ? t.brand.bright : t.dangerBright,
+            trackColor: good ? t.brand.soft : Tint(t.danger).track(t),
+            semanticLabel: '${pct.toStringAsFixed(1)} percent',
+            child: AnimatedCount(value: pct, decimals: 0, suffix: '%', style: figureStyle(context, size: 18)),
+          );
     return AppCard(
       onTap: () => context.push(SharedRoutes.reportCard(r.examId)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(r.examName, style: context.text.titleMedium)),
-              if (r.result != null) StatusChip(r.passed ? 'Pass' : 'Fail', tone: r.passed ? StatusTone.success : StatusTone.danger, icon: r.passed ? Icons.check_rounded : Icons.close_rounded),
-            ],
+          if (ring != null) ...[ring, const SizedBox(width: Gaps.lg)],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(r.examName, style: context.text.titleMedium),
+                Text([if (r.termName != null) r.termName!, if (r.startDate != null) fmtShort(r.startDate!)].join('  ·  '), style: context.text.bodySmall),
+                const SizedBox(height: Gaps.sm),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (pct != null) Text('${pct.toStringAsFixed(1)}%', style: figureStyle(context, size: 16)),
+                    if (r.grade != null) StatusChip('Grade ${r.grade}', tone: StatusTone.brand),
+                    if (r.result != null) StatusChip(r.passed ? 'Pass' : 'Fail', tone: r.passed ? StatusTone.success : StatusTone.danger, icon: r.passed ? Icons.check_rounded : Icons.close_rounded),
+                  ],
+                ),
+                if (r.rank != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Rank ${r.rank}${r.classSize == null ? '' : ' of ${r.classSize}'}', style: context.text.labelMedium?.copyWith(color: t.textSecondary))),
+                if (!r.complete) Padding(padding: const EdgeInsets.only(top: Gaps.xs), child: Text('Some subjects are still being published.', style: context.text.bodySmall?.copyWith(color: t.warning))),
+              ],
+            ),
           ),
-          Text([if (r.termName != null) r.termName!, if (r.startDate != null) fmtShort(r.startDate!)].join('  ·  '), style: context.text.bodySmall),
-          const SizedBox(height: Gaps.md),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: Gaps.md,
-            runSpacing: 4,
-            children: [
-              Text(r.percent == null ? '-' : '${r.percent!.toStringAsFixed(1)}%', style: figureStyle(context, size: 32)),
-              if (r.grade != null) Padding(padding: const EdgeInsets.only(bottom: 6), child: StatusChip('Grade ${r.grade}', tone: StatusTone.brand)),
-              if (r.rank != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('Rank ${r.rank}${r.classSize == null ? '' : ' of ${r.classSize}'}', style: context.text.labelMedium?.copyWith(color: t.textSecondary))),
-            ],
-          ),
-          if (!r.complete) Padding(padding: const EdgeInsets.only(top: Gaps.sm), child: Text('Some subjects are still being published.', style: context.text.bodySmall?.copyWith(color: t.warning))),
+          Icon(Icons.chevron_right_rounded, color: t.textTertiary),
         ],
       ),
     );
@@ -123,7 +139,7 @@ class _ProgressChart extends StatelessWidget {
                     bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, interval: 1, getTitlesWidget: (v, _) => v % 1 == 0 && v.toInt() < points.length ? Padding(padding: const EdgeInsets.only(top: 6), child: Text(_short(points[v.toInt()].name), style: TextStyle(fontSize: 11, color: t.textSecondary))) : const SizedBox.shrink())),
                   ),
                   lineTouchData: LineTouchData(touchTooltipData: LineTouchTooltipData(getTooltipColor: (_) => t.text, getTooltipItems: (spots) => [for (final s in spots) LineTooltipItem('${points[s.x.toInt()].name}\n${s.y.toStringAsFixed(1)}%${points[s.x.toInt()].grade == null ? '' : '  ·  Grade ${points[s.x.toInt()].grade}'}', TextStyle(color: t.surface, fontSize: 12, fontWeight: FontWeight.w500))])),
-                  lineBarsData: [LineChartBarData(spots: spots, isCurved: false, color: t.brand.solid, barWidth: 2, dotData: FlDotData(getDotPainter: (_, _, _, _) => FlDotCirclePainter(radius: 4, color: t.brand.solid, strokeWidth: 2, strokeColor: t.surface)))],
+                  lineBarsData: [LineChartBarData(spots: spots, isCurved: true, curveSmoothness: .2, preventCurveOverShooting: true, color: t.brand.solid, barWidth: 3, belowBarData: BarAreaData(show: true, gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [t.brand.bright.withValues(alpha: .22), t.brand.bright.withValues(alpha: 0)])), dotData: FlDotData(getDotPainter: (_, _, _, _) => FlDotCirclePainter(radius: 4, color: t.brand.solid, strokeWidth: 2, strokeColor: t.surface)))],
                 ),
               ),
             ),

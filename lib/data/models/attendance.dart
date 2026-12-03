@@ -51,7 +51,16 @@ class AttendanceMonth {
 }
 
 class AttendanceSummary {
-  const AttendanceSummary({required this.studentId, required this.studentName, required this.from, required this.to, required this.totals, required this.months, required this.thresholdPercent, required this.isShort});
+  const AttendanceSummary({
+    required this.studentId,
+    required this.studentName,
+    required this.from,
+    required this.to,
+    required this.totals,
+    required this.months,
+    required this.thresholdPercent,
+    required this.isShort,
+  });
 
   final String studentId;
   final String studentName;
@@ -77,8 +86,11 @@ class AttendanceSummary {
   }
 }
 
+/// How each half of one school day was marked, in `halves` mode (null = that half is not marked, or the status is not known to this app).
+typedef AttendanceHalves = ({AttendanceStatus? first, AttendanceStatus? second});
+
 class AttendanceRecord {
-  const AttendanceRecord({required this.id, required this.date, required this.status, this.remarks, this.periodName, this.subjectName, this.correctionPending = false});
+  const AttendanceRecord({required this.id, required this.date, required this.status, this.remarks, this.periodName, this.subjectName, this.correctionPending = false, this.halves});
   final String id;
   final DateTime date;
   final AttendanceStatus status;
@@ -86,6 +98,16 @@ class AttendanceRecord {
   final String? periodName;
   final String? subjectName;
   final bool correctionPending;
+
+  /// Only in `halves` mode; null in every other mode.
+  final AttendanceHalves? halves;
+
+  /// "First half: Present · Second half: Absent" (a half that is not marked reads "Not marked"); null outside `halves` mode.
+  String? get halvesLabel {
+    final h = halves;
+    if (h == null) return null;
+    return 'First half: ${h.first?.label ?? 'Not marked'} · Second half: ${h.second?.label ?? 'Not marked'}';
+  }
 
   factory AttendanceRecord.fromJson(Json j) => AttendanceRecord(
     id: jStrOr(j['id']),
@@ -95,5 +117,8 @@ class AttendanceRecord {
     periodName: jStr(j['periodName']),
     subjectName: jStr(j['subjectName']),
     correctionPending: jBool(j['correctionPending']),
+    halves: j['halves'] is Map ? _halves(jsonMap(j['halves'])) : null,
   );
+
+  static AttendanceHalves _halves(Json h) => (first: AttendanceStatus.parse(jStr(h['first'])), second: AttendanceStatus.parse(jStr(h['second'])));
 }

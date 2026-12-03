@@ -11,10 +11,8 @@ import 'attendance_providers.dart';
 /// After the edit window has closed: ask for one saved attendance record to be changed.
 /// The class teacher or the office decides (see CorrectionsScreen). Returns true when the request was sent.
 Future<bool> showCorrectionRequestSheet(BuildContext context, {required String recordId, required String studentName, required DateTime date, required AttendanceStatus? current}) async {
-  final res = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  final res = await showAppSheet<bool>(
+    context,
     builder: (_) => CorrectionRequestSheet(recordId: recordId, studentName: studentName, date: date, current: current),
   );
   return res ?? false;

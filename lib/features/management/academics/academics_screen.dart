@@ -35,7 +35,13 @@ class ManagementAcademicsScreen extends ConsumerWidget {
               await Future.wait([ref.read(managementSectionsProvider.future), ref.read(managementCoverageProvider.future)]);
             } catch (_) {}
           },
-          children: const [_TodayBlocks(), SizedBox(height: Gaps.md), _SectionsBlock(), SizedBox(height: Gaps.md), _CoverageBlock()],
+          children: const [
+            _TodayBlocks(),
+            SizedBox(height: Gaps.md),
+            _SectionsBlock(),
+            SizedBox(height: Gaps.md),
+            _CoverageBlock(),
+          ],
         ),
       ),
     );
@@ -51,20 +57,41 @@ class _TodayBlocks extends ConsumerWidget {
     final v = ref.watch(managementDashboardProvider);
     final d = v.value?.value;
     if (d == null) {
-      if (v.hasError && !v.isLoading) return SizedBox(height: 260, child: ErrorState(compact: true, error: v.error!, onRetry: () => ref.invalidate(managementDashboardProvider)));
+      if (v.hasError && !v.isLoading) {
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 260),
+          child: ErrorState(compact: true, error: v.error!, onRetry: () => ref.invalidate(managementDashboardProvider)),
+        );
+      }
       return const SkeletonList(count: 2, padding: EdgeInsets.zero);
     }
     final review = d.approvals.markSheetsForReview;
     final exams = d.upcomingExams;
     return Column(
       children: [
-        if (d.attendance != null) Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: HomeAttendanceCard(attendance: d.attendance!, onOpen: () => context.push(ManagementRoutes.attendance))),
+        if (d.attendance != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Gaps.md),
+            child: HomeAttendanceCard(attendance: d.attendance!, onOpen: () => context.push(ManagementRoutes.attendance)),
+          ),
         if (review != null)
           Padding(
             padding: const EdgeInsets.only(bottom: Gaps.md),
             child: AppCard(
               padding: EdgeInsets.zero,
-              child: ListRow(title: 'Mark sheets to review', subtitle: review == 0 ? 'Nothing waiting' : '$review waiting for approval', leading: Icons.grading_rounded, onTap: () => context.push(ManagementRoutes.approval('marks')), trailing: Row(mainAxisSize: MainAxisSize.min, children: [if (review > 0) StatusChip('$review', tone: StatusTone.warning, icon: Icons.hourglass_empty_rounded), const Icon(Icons.chevron_right_rounded)])),
+              child: ListRow(
+                title: 'Mark sheets to review',
+                subtitle: review == 0 ? 'Nothing waiting' : '$review waiting for approval',
+                leading: Icons.grading_rounded,
+                onTap: () => context.push(ManagementRoutes.approval('marks')),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (review > 0) StatusChip('$review', tone: StatusTone.warning, icon: Icons.hourglass_empty_rounded),
+                    const Icon(Icons.chevron_right_rounded),
+                  ],
+                ),
+              ),
             ),
           ),
         if (exams != null) ExamsCard(exams: exams, underReview: d.examsUnderReview),
@@ -81,9 +108,19 @@ class _SectionsBlock extends ConsumerWidget {
     final v = ref.watch(managementSectionsProvider);
     return v.when(
       loading: () => const SkeletonList(count: 2, padding: EdgeInsets.zero),
-      error: (e, _) => _hideIfForbidden(e, SizedBox(height: 240, child: ErrorState(compact: true, error: e, onRetry: () => ref.invalidate(managementSectionsProvider)))),
+      error: (e, _) => _hideIfForbidden(
+        e,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 240),
+          child: ErrorState(compact: true, error: e, onRetry: () => ref.invalidate(managementSectionsProvider)),
+        ),
+      ),
       data: (sections) {
-        if (sections.isEmpty) return const AppCard(child: EmptyState(compact: true, icon: Icons.groups_outlined, title: 'No classes yet', message: 'Classes for the current academic year will appear here.'));
+        if (sections.isEmpty) {
+          return const AppCard(
+            child: EmptyState(compact: true, icon: Icons.groups_outlined, title: 'No classes yet', message: 'Classes for the current academic year will appear here.'),
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -97,7 +134,10 @@ class _SectionsBlock extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.xs), child: Text('${plural(list.length, 'class', 'classes')}, ${plural(list.fold<int>(0, (a, s) => a + s.studentCount), 'student')}', style: context.text.bodySmall)),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.xs),
+                        child: Text('${plural(list.length, 'class', 'classes')}, ${plural(list.fold<int>(0, (a, s) => a + s.studentCount), 'student')}', style: context.text.bodySmall),
+                      ),
                       for (final s in list) _SectionRow(s),
                     ],
                   ),
@@ -139,7 +179,13 @@ class _CoverageBlockState extends ConsumerState<_CoverageBlock> {
     final v = ref.watch(managementCoverageProvider);
     return v.when(
       loading: () => const SkeletonList(count: 1, padding: EdgeInsets.zero),
-      error: (e, _) => _hideIfForbidden(e, SizedBox(height: 240, child: ErrorState(compact: true, error: e, onRetry: () => ref.invalidate(managementCoverageProvider)))),
+      error: (e, _) => _hideIfForbidden(
+        e,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 240),
+          child: ErrorState(compact: true, error: e, onRetry: () => ref.invalidate(managementCoverageProvider)),
+        ),
+      ),
       data: (rows) {
         final list = aggregateCoverage(rows);
         if (list.isEmpty) return const SizedBox.shrink();
@@ -153,7 +199,12 @@ class _CoverageBlockState extends ConsumerState<_CoverageBlock> {
             children: [
               Text(_all ? 'Lowest coverage first.' : 'Lowest coverage first. Topics completed out of all topics of the grade.', style: context.text.bodySmall),
               const SizedBox(height: Gaps.sm),
-              HorizontalBars(max: 100, items: [for (final c in shown) BarItem(label: '${c.gradeName}, ${c.subjectName}', value: c.percent, text: '${c.percent.toStringAsFixed(c.percent == c.percent.roundToDouble() ? 0 : 1)}%')]),
+              HorizontalBars(
+                max: 100,
+                items: [
+                  for (final c in shown) BarItem(label: '${c.gradeName}, ${c.subjectName}', value: c.percent, text: '${c.percent.toStringAsFixed(c.percent == c.percent.roundToDouble() ? 0 : 1)}%'),
+                ],
+              ),
             ],
           ),
         );

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -174,6 +175,15 @@ class SafeLogInterceptor extends Interceptor {
   }
 }
 
+/// A decoded answer plus the status and (lower-cased) headers; used by conditional GETs (`ETag` / `304`).
+class ApiResponse {
+  const ApiResponse({required this.status, required this.data, this.headers = const {}});
+  final int status;
+  final Object? data;
+  final Map<String, String> headers;
+  bool get notModified => status == 304;
+}
+
 /// Thin facade used by repositories. Always returns decoded JSON and only ever
 /// throws [AppException].
 class ApiClient {
@@ -184,8 +194,25 @@ class ApiClient {
   Future<Object?> get(String path, {Map<String, dynamic>? query, bool auth = true, SiteAddress? site, CancelToken? cancel}) =>
       _run(() => dio.get<Object?>('$apiPrefix$path', queryParameters: query, cancelToken: cancel, options: _opts(auth, site)));
 
-  Future<Object?> post(String path, {Object? data, bool auth = true, SiteAddress? site, CancelToken? cancel}) =>
-      _run(() => dio.post<Object?>('$apiPrefix$path', data: data ?? <String, dynamic>{}, cancelToken: cancel, options: _opts(auth, site)));
+  /// A GET that exposes status and headers and accepts `304 Not Modified` as a normal answer (send `If-None-Match`
+  /// in [headers]). Errors are mapped like every other call.
+  Future<ApiResponse> getResponse(String path, {Map<String, dynamic>? query, Map<String, String>? headers, CancelToken? cancel}) async {
+    try {
+      final r = await dio.get<Object?>(
+        '$apiPrefix$path',
+        queryParameters: query,
+        cancelToken: cancel,
+        options: Options(headers: headers, extra: {'auth': true}, validateStatus: (s) => s != null && ((s >= 200 && s < 300) || s == 304)),
+      );
+      return ApiResponse(status: r.statusCode ?? 200, data: r.data, headers: {for (final e in r.headers.map.entries) e.key.toLowerCase(): e.value.join(', ')});
+    } on DioException catch (e) {
+      throw AppException.from(e);
+    }
+  }
+
+  /// [headers] are sent as they are; with `auth: false` that is how a call carries a bearer token that is no longer the current one.
+  Future<Object?> post(String path, {Object? data, bool auth = true, SiteAddress? site, CancelToken? cancel, Map<String, String>? headers}) =>
+      _run(() => dio.post<Object?>('$apiPrefix$path', data: data ?? <String, dynamic>{}, cancelToken: cancel, options: _opts(auth, site, headers)));
 
   Future<Object?> patch(String path, {Object? data, bool auth = true}) =>
       _run(() => dio.patch<Object?>('$apiPrefix$path', data: data, options: _opts(auth, null)));
@@ -210,11 +237,25 @@ class ApiClient {
       final r = await dio.get<List<int>>('$apiPrefix$path', queryParameters: query, onReceiveProgress: onProgress, options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(minutes: 2), extra: {'auth': true}));
       return Uint8List.fromList(r.data ?? const []);
     } on DioException catch (e) {
-      throw AppException.from(e);
+      throw _problemFromBytes(e) ?? AppException.from(e);
     }
   }
 
-  Options _opts(bool auth, SiteAddress? site) => Options(extra: {'auth': auth, 'site': ?site});
+  /// A failed download answers with bytes, not decoded JSON: read the problem document inside them so the person sees the server's
+  /// reason ("Approve the payroll before downloading the bank advice") instead of a bare status.
+  static AppException? _problemFromBytes(DioException e) {
+    final res = e.response;
+    final data = res?.data;
+    if (res == null || data is! List<int> || data.isEmpty) return null;
+    try {
+      final body = jsonDecode(utf8.decode(data));
+      return body is Map ? AppException.fromProblem(res.statusCode ?? 0, body, headers: res.headers.map) : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Options _opts(bool auth, SiteAddress? site, [Map<String, String>? headers]) => Options(headers: headers, extra: {'auth': auth, 'site': ?site});
 
   Future<Object?> _run(Future<Response<Object?>> Function() call) async {
     try {

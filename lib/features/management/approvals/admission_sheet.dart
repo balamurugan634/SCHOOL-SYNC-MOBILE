@@ -13,10 +13,8 @@ import 'approval_kinds.dart';
 /// choose a move, then confirm it. Rejecting needs a reason. [onMove] does the API call; errors stay in the sheet.
 /// Returns the status the application was moved to, or null.
 Future<String?> showAdmissionSheet(BuildContext context, {required AdmissionApplication app, required bool canEdit, required bool canApprove, required Future<void> Function(String to, String note) onMove}) {
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showAppSheet<String>(
+    context,
     builder: (_) => _AdmissionBody(app: app, moves: admissionMoves(app.status, canEdit: canEdit, canApprove: canApprove), onMove: onMove),
   );
 }

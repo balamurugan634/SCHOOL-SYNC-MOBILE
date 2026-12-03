@@ -130,7 +130,7 @@ class _MarksEntryBodyState extends ConsumerState<MarksEntryBody> {
 
   // ── actions ──
   Future<void> _editRemark(_Row r) async {
-    final res = await showDialog<String>(context: context, builder: (_) => _RemarkDialog(name: r.name, initial: r.remarks));
+    final res = await showAppDialog<String>(context, builder: (_) => _RemarkDialog(name: r.name, initial: r.remarks));
     if (res != null && mounted) setState(() => r.remarks = res);
   }
 
@@ -223,8 +223,8 @@ class _MarksEntryBodyState extends ConsumerState<MarksEntryBody> {
       if (p.missing.isNotEmpty) '${p.missing.length} still need a mark or an absent flag: ${namesSummary([for (final r in p.missing) r.name])}.',
       if (p.invalid.isNotEmpty) '${p.invalid.length} have a mark above ${fmtMark(_max)}: ${namesSummary([for (final r in p.invalid) r.name])}.',
     ];
-    final go = await showDialog<bool>(
-      context: context,
+    final go = await showAppDialog<bool>(
+      context,
       builder: (ctx) => AlertDialog(
         title: const Text('Not ready to submit'),
         content: Text('Every student needs a mark or an absent flag before the sheet can go for review.\n\n${parts.join('\n')}'),

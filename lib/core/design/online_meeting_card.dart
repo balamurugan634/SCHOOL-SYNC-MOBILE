@@ -53,7 +53,9 @@ class OnlineMeetingCard extends ConsumerWidget {
               children: [
                 Icon(Icons.videocam_off_outlined, size: 20, color: t.textTertiary),
                 const SizedBox(width: Gaps.md),
-                Expanded(child: Text('This online meeting was cancelled', style: context.text.bodyMedium?.copyWith(color: t.textSecondary))),
+                Expanded(
+                  child: Text('This online meeting was cancelled', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)),
+                ),
               ],
             ),
           ),
@@ -148,7 +150,10 @@ class _Scheduled extends ConsumerWidget {
             ],
             if (start != null) ...[
               const SizedBox(height: Gaps.md),
-              Semantics(hint: 'Host link, opens the meeting as the host', child: SecondaryButton(label: 'Start meeting', icon: Icons.play_arrow_rounded, onPressed: () => _open(context, ref, start))),
+              Semantics(
+                hint: 'Host link, opens the meeting as the host',
+                child: SecondaryButton(label: 'Start meeting', icon: Icons.play_arrow_rounded, onPressed: () => _open(context, ref, start)),
+              ),
             ],
           ],
         ),

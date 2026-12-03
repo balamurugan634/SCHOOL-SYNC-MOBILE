@@ -44,6 +44,8 @@ class HomeScreen extends ConsumerWidget {
       Experience.parent => _parent(ref, me),
       Experience.teacher => _teacher(me),
       Experience.management => _management(ref, me),
+      // A driver never reaches this screen (the driver module has its own Trips tab).
+      Experience.driver => (null, const SizedBox.shrink()),
     };
 
     return CustomScrollView(

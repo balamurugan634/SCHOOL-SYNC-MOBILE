@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
+import 'package:schoolsync/core/connectivity.dart';
 import 'package:schoolsync/core/design/design.dart';
 import 'package:schoolsync/core/providers.dart';
 import 'package:schoolsync/core/storage/prefs.dart';
@@ -19,10 +20,17 @@ import 'fake_api.dart';
 
 /// Shared by the Student/Parent screen tests.
 class FixedSession extends SessionController {
-  FixedSession(this.me);
+  FixedSession(this.me, {this.features = const SiteFeatures()});
   final Me me;
+  final SiteFeatures features;
   @override
-  AppSession build() => AppSession(ready: true, auth: AuthStatus.signedIn, me: me, siteInfo: const SiteInfo(code: 'demo', name: 'Green Valley Public School', primaryColor: '#0E5A63'), tourSeen: true);
+  AppSession build() => AppSession(
+    ready: true,
+    auth: AuthStatus.signedIn,
+    me: me,
+    siteInfo: SiteInfo(code: 'demo', name: 'Green Valley Public School', primaryColor: '#0E5A63', features: features),
+    tourSeen: true,
+  );
 }
 
 Me loadMe(String role) => Me.fromJson((jsonDecode(File('test/fixtures/me_$role.json').readAsStringSync()) as Map).cast<String, dynamic>());
@@ -36,7 +44,20 @@ Me loadMe(String role) => Me.fromJson((jsonDecode(File('test/fixtures/me_$role.j
   if (p.startsWith('/tasks/')) return (200, (f('tasks') as Json)['data'][0]);
   if (p == '/leave') {
     final b = r.body as Map;
-    return (201, {'id': 'l-new', 'studentName': 'Ishaan Bose', 'leaveType': b['leaveType'], 'fromDate': b['fromDate'], 'toDate': b['toDate'], 'days': 1, 'reason': b['reason'], 'status': 'pending', 'canCancel': true});
+    return (
+      201,
+      {
+        'id': 'l-new',
+        'studentName': 'Ishaan Bose',
+        'leaveType': b['leaveType'],
+        'fromDate': b['fromDate'],
+        'toDate': b['toDate'],
+        'days': 1,
+        'reason': b['reason'],
+        'status': 'pending',
+        'canCancel': true,
+      },
+    );
   }
   if (p == '/meetings') return (201, ((f('meetings') as Json)['data'] as List)[1]);
   if (p.endsWith('/respond')) {
@@ -71,7 +92,10 @@ Me loadMe(String role) => Me.fromJson((jsonDecode(File('test/fixtures/me_$role.j
     '/events': f('events_parent'),
     '/meetings': f('meetings'),
     '/meetings/teachers': f('meeting_teachers'),
-    '/leave': {'data': <Object>[], 'meta': {'page': 1, 'pageSize': 30, 'total': 0, 'totalPages': 1}},
+    '/leave': {
+      'data': <Object>[],
+      'meta': {'page': 1, 'pageSize': 30, 'total': 0, 'totalPages': 1},
+    },
     '/notifications': f('notifications'),
     '/notifications/unread-count': {'unread': 3},
     '/notifications/preferences': f('notification_prefs'),
@@ -79,6 +103,7 @@ Me loadMe(String role) => Me.fromJson((jsonDecode(File('test/fixtures/me_$role.j
     '/syllabus/topics': f('syllabus'),
     '/library/my-books': f('library'),
     '/transport/my-bus': f('bus'),
+    '/transport/live': f('bus_live'),
     '/me/profile': f('profile_student'),
   };
   if (exact.containsKey(p)) return (200, exact[p]);
@@ -102,7 +127,17 @@ Me loadMe(String role) => Me.fromJson((jsonDecode(File('test/fixtures/me_$role.j
 }
 
 /// With [onRouter] the app uses go_router (so `context.push/pop` work); open the screen with `router.push('/screen')`.
-Future<Widget> appAround(FakeApi api, Me me, Widget screen, {double textScale = 1, Brightness brightness = Brightness.light, void Function(GoRouter router)? onRouter, List<Override> overrides = const []}) async {
+Future<Widget> appAround(
+  FakeApi api,
+  Me me,
+  Widget screen, {
+  double textScale = 1,
+  Brightness brightness = Brightness.light,
+  void Function(GoRouter router)? onRouter,
+  List<Override> overrides = const [],
+  SiteFeatures features = const SiteFeatures(),
+  bool fit = false,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = AppPrefs(await SharedPreferences.getInstance());
   return ProviderScope(
@@ -111,15 +146,26 @@ Future<Widget> appAround(FakeApi api, Me me, Widget screen, {double textScale = 
       apiClientProvider.overrideWithValue(clientFor(api)),
       secureStoreProvider.overrideWithValue(SecureStore(MemorySecureKv())),
       prefsProvider.overrideWithValue(prefs),
-      sessionProvider.overrideWith(() => FixedSession(me)),
+      sessionProvider.overrideWith(() => FixedSession(me, features: features)),
+      // The connectivity plugin does not exist in a widget test; screens that poll (the live bus) watch this provider.
+      onlineProvider.overrideWith(TestOnline.new),
       ...overrides,
     ],
-    child: _MaterialHost(screen: screen, textScale: textScale, brightness: brightness, onRouter: onRouter),
+    child: _MaterialHost(screen: screen, textScale: textScale, brightness: brightness, onRouter: onRouter, fit: fit),
   );
 }
 
+/// Connectivity without the plugin: online unless a test calls `set(false)` (read it with `container.read(onlineProvider.notifier)`).
+class TestOnline extends OnlineNotifier {
+  @override
+  bool build() => true;
+
+  void set(bool online) => state = online;
+}
+
 class _MaterialHost extends StatefulWidget {
-  const _MaterialHost({required this.screen, required this.textScale, required this.brightness, this.onRouter});
+  const _MaterialHost({required this.screen, required this.textScale, required this.brightness, this.onRouter, this.fit = false});
+  final bool fit;
   final Widget screen;
   final double textScale;
   final Brightness brightness;
@@ -136,12 +182,24 @@ class _MaterialHostState extends State<_MaterialHost> {
   void initState() {
     super.initState();
     if (widget.onRouter != null) {
-      _router = GoRouter(routes: [
-        GoRoute(path: '/', builder: (_, _) => const Scaffold(body: Center(child: Text('launcher')))),
-        GoRoute(path: '/screen', builder: (_, _) => widget.screen),
-        // Targets the screens navigate to; the tests only need to know they were reached.
-        GoRoute(path: '/fees/receipt/:id', builder: (_, s) => Scaffold(body: Center(child: Text('receipt ${s.pathParameters['id']}')))),
-      ]);
+      _router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: Center(child: Text('launcher'))),
+          ),
+          GoRoute(path: '/screen', builder: (_, _) => widget.screen),
+          // Targets the screens navigate to; the tests only need to know they were reached.
+          GoRoute(
+            path: '/fees/receipt/:id',
+            builder: (_, s) => Scaffold(body: Center(child: Text('receipt ${s.pathParameters['id']}'))),
+          ),
+          GoRoute(
+            path: '/fees/pay/:id',
+            builder: (_, s) => Scaffold(body: Center(child: Text('pay ${s.pathParameters['id']}'))),
+          ),
+        ],
+      );
       widget.onRouter!(_router!);
     }
   }
@@ -152,12 +210,25 @@ class _MaterialHostState extends State<_MaterialHost> {
     super.dispose();
   }
 
-  Widget _scale(BuildContext context, Widget? child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(widget.textScale)), child: child!);
+  Widget _scale(BuildContext context, Widget? child) {
+    final mq = MediaQuery.of(context);
+    // fit: also pretend there is a camera notch / status bar (30 dp) and a gesture bar (12 dp), as on a real phone.
+    const bar = EdgeInsets.only(top: 30, bottom: 12);
+    final data = widget.fit ? mq.copyWith(padding: bar, viewPadding: bar, textScaler: TextScaler.linear(widget.textScale)) : mq.copyWith(textScaler: TextScaler.linear(widget.textScale));
+    return MediaQuery(
+      data: data,
+      child: widget.fit ? ViewportFit(child: child!) : child!,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = buildTheme(kDefaultBrand, widget.brightness);
     if (_router != null) return MaterialApp.router(theme: theme, builder: _scale, routerConfig: _router!);
-    return MaterialApp(theme: theme, builder: _scale, home: Scaffold(body: widget.screen));
+    return MaterialApp(
+      theme: theme,
+      builder: _scale,
+      home: Scaffold(body: widget.screen),
+    );
   }
 }

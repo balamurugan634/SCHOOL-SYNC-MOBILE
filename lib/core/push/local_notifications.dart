@@ -23,18 +23,27 @@ abstract final class Channels {
 
 /// What the server puts in `data` of an FCM message.
 class PushData {
-  const PushData({this.notificationId, this.type, this.route});
+  const PushData({this.notificationId, this.type, this.route, this.studentId, this.recipientUserId});
   final String? notificationId;
   final String? type;
   final String? route;
+
+  /// `data.studentId` of bus alerts: the child the alert is about.
+  final String? studentId;
+
+  /// `data.recipientUserId` of a family phone: the child's login the notification is FOR (the title carries the child's first name).
+  /// Tapping it while another child is signed in switches to that child first.
+  final String? recipientUserId;
 
   factory PushData.fromMap(Map<String, dynamic> m) => PushData(
     notificationId: m['notificationId']?.toString(),
     type: m['type']?.toString(),
     route: m['route']?.toString(),
+    studentId: m['studentId']?.toString(),
+    recipientUserId: m['recipientUserId']?.toString(),
   );
 
-  String toPayload() => jsonEncode({'notificationId': notificationId, 'type': type, 'route': route});
+  String toPayload() => jsonEncode({'notificationId': notificationId, 'type': type, 'route': route, 'studentId': studentId, 'recipientUserId': recipientUserId});
 
   static PushData? fromPayload(String? payload) {
     if (payload == null || payload.isEmpty) return null;
@@ -51,7 +60,17 @@ abstract final class LocalNotifications {
   static final FlutterLocalNotificationsPlugin plugin = FlutterLocalNotificationsPlugin();
   static bool _ready = false;
 
+  /// Who hears a tap. The plugin is initialised once per process, but the app can start again inside it (a switch to another child
+  /// of the family), so the listener is replaced whenever a new one is given and a stale one is dropped.
+  static void Function(PushData data)? _onTap;
+
+  /// A listener that is going away stops hearing taps (unless another one has taken over meanwhile).
+  static void dropTapListener(void Function(PushData data) onTap) {
+    if (_onTap == onTap) _onTap = null;
+  }
+
   static Future<void> init({void Function(PushData data)? onTap}) async {
+    if (onTap != null) _onTap = onTap;
     if (_ready) return;
     await plugin.initialize(
       settings: const InitializationSettings(
@@ -64,7 +83,7 @@ abstract final class LocalNotifications {
       ),
       onDidReceiveNotificationResponse: (r) {
         final data = PushData.fromPayload(r.payload);
-        if (data != null) onTap?.call(data);
+        if (data != null) _onTap?.call(data);
       },
     );
     final android = plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();

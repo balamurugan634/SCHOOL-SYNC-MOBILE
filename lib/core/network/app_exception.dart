@@ -1,5 +1,11 @@
 import 'package:dio/dio.dart';
 
+/// The API's code for a parent account that can no longer sign in or refresh (`access.parentLogin` is off at the school).
+const parentLoginRetiredCode = 'PARENT_LOGIN_RETIRED';
+
+/// What the person is told when that happens (the API sends the same sentence).
+const parentLoginRetiredMessage = 'Parents now sign in with their child\'s student login. Ask the school office for it.';
+
 enum ErrorKind {
   network,
   timeout,
@@ -55,6 +61,9 @@ class AppException implements Exception {
   final Map<String, dynamic> extra;
 
   bool get isNetwork => kind == ErrorKind.network || kind == ErrorKind.timeout;
+
+  /// 403 `PARENT_LOGIN_RETIRED`: the school has switched parent sign-ins off, parents use their child's student login.
+  bool get isParentLoginRetired => code == parentLoginRetiredCode;
   bool get isAuthFailure => kind == ErrorKind.unauthorized;
 
   /// Best single sentence for the UI.

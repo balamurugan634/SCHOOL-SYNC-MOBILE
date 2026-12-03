@@ -28,6 +28,10 @@ abstract final class SharedRoutes {
   static const syllabus = '/syllabus';
   static const library = '/library';
   static const transport = '/transport';
+
+  /// The live bus. A notification opens `/transport/live?studentId=<child>`.
+  static const transportLive = '/transport/live';
+  static String transportLiveFor(String studentId) => '/transport/live?studentId=${Uri.encodeQueryComponent(studentId)}';
   static const profileDetails = '/profile/details';
   static const tasks = '/tasks';
 }

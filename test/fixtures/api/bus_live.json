@@ -1,0 +1,107 @@
+{
+ "studentId": "01a15f30-0fbd-744b-ad80-6a39209c98d9",
+ "studentName": "Ishaan Bose",
+ "serverTime": "2026-11-06T06:30:00.000Z",
+ "version": "v1",
+ "state": "not_started",
+ "message": "The pick-up run has not started yet. It is scheduled for 6:45 am.",
+ "trackingEnabled": true,
+ "route": {
+  "id": "route-1",
+  "name": "Route 1 - Singanallur & Gandhipuram"
+ },
+ "vehicle": {
+  "registrationNo": "KA-01-AB-1201",
+  "model": "Tata Starbus 40-seater"
+ },
+ "driver": {
+  "firstName": "Ramesh",
+  "phone": "9845012345"
+ },
+ "trip": null,
+ "upcoming": {
+  "direction": "pickup",
+  "scheduledStart": "06:45"
+ },
+ "myStop": {
+  "id": "s5",
+  "name": "Gandhipuram Bus Stand",
+  "seq": 5,
+  "lat": 11.0183,
+  "lng": 76.9674,
+  "scheduledTime": "07:15"
+ },
+ "position": null,
+ "nextStop": null,
+ "stopsAway": null,
+ "passed": false,
+ "eta": null,
+ "etaUnavailable": null,
+ "stops": [
+  {
+   "id": "s1",
+   "name": "Ondipudur",
+   "seq": 1,
+   "ordinal": 1,
+   "lat": 10.9984,
+   "lng": 77.0384,
+   "scheduledTime": "06:45",
+   "status": "upcoming",
+   "arrivedAt": null,
+   "departedAt": null,
+   "isMine": false
+  },
+  {
+   "id": "s2",
+   "name": "Singanallur",
+   "seq": 2,
+   "ordinal": 2,
+   "lat": 11.0051,
+   "lng": 77.0231,
+   "scheduledTime": "06:52",
+   "status": "upcoming",
+   "arrivedAt": null,
+   "departedAt": null,
+   "isMine": false
+  },
+  {
+   "id": "s3",
+   "name": "Race Course",
+   "seq": 3,
+   "ordinal": 3,
+   "lat": 11.0003,
+   "lng": 76.9812,
+   "scheduledTime": "07:02",
+   "status": "upcoming",
+   "arrivedAt": null,
+   "departedAt": null,
+   "isMine": false
+  },
+  {
+   "id": "s4",
+   "name": "Lakshmi Mills Junction",
+   "seq": 4,
+   "ordinal": 4,
+   "lat": 11.0098,
+   "lng": 76.9716,
+   "scheduledTime": "07:08",
+   "status": "upcoming",
+   "arrivedAt": null,
+   "departedAt": null,
+   "isMine": false
+  },
+  {
+   "id": "s5",
+   "name": "Gandhipuram Bus Stand",
+   "seq": 5,
+   "ordinal": 5,
+   "lat": 11.0183,
+   "lng": 76.9674,
+   "scheduledTime": "07:15",
+   "status": "upcoming",
+   "arrivedAt": null,
+   "departedAt": null,
+   "isMine": true
+  }
+ ]
+}

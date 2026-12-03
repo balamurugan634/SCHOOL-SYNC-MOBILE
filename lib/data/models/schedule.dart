@@ -78,36 +78,59 @@ class TimetableDay {
 enum CalendarKind {
   event,
   holiday,
+
+  /// A normally-off day (a Saturday ...) on which the school is open.
+  workingDay,
   exam,
   homeworkDue,
   ptm,
   sports,
+
+  /// Staff accounts only: a student's or colleague's birthday (month and day, never an age).
+  birthday,
   other;
 
   static CalendarKind parse(String? v) => switch (v) {
     'event' => event,
     'holiday' => holiday,
+    'working_day' => workingDay,
     'exam' || 'exam_paper' => exam,
     'homework_due' => homeworkDue,
     'ptm' => ptm,
     'sports' => sports,
+    'birthday' => birthday,
     _ => other,
   };
 
   String get label => switch (this) {
     event => 'Event',
     holiday => 'Holiday',
+    workingDay => 'Working day',
     exam => 'Exam',
     homeworkDue => 'Homework due',
     ptm => 'Meeting day',
     sports => 'Sports',
+    birthday => 'Birthday',
     other => 'Other',
   };
 }
 
 /// A row of the calendar feed (events, holidays, exam papers, homework due dates).
 class CalendarItem {
-  const CalendarItem({required this.id, required this.kind, required this.title, required this.date, required this.endDate, this.subtitle, this.startTime, this.endTime, this.allDay = false, this.location, this.status, this.entityId});
+  const CalendarItem({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.date,
+    required this.endDate,
+    this.subtitle,
+    this.startTime,
+    this.endTime,
+    this.allDay = false,
+    this.location,
+    this.status,
+    this.entityId,
+  });
 
   final String id;
   final CalendarKind kind;

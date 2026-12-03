@@ -29,7 +29,12 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>location</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SchoolSync shares the school bus's location with the parents on its route while you are running a trip. Your location is not used at any other time.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>SchoolSync shares the school bus's location with the parents on its route while you are running a trip, including when the screen is off. It stops when you end the trip.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

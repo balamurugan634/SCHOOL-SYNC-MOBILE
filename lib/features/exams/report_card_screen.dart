@@ -7,6 +7,7 @@ import '../../data/models/exams.dart';
 import '../../data/repositories/exams_repository.dart';
 import '../../data/repositories/files_repository.dart';
 import '../learner/learner_context.dart';
+import '../learner/subject_style.dart';
 import '../security/secure_scope.dart';
 import 'exams_providers.dart';
 
@@ -51,6 +52,11 @@ class _ReportCardScreenState extends ConsumerState<ReportCardScreen> {
         body: AsyncBody<ReportCard>(
           value: v,
           onRetry: refresh,
+          loading: const SingleChildScrollView(
+            physics: NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 0),
+            child: ShimmerScope(child: Column(children: [SkeletonCard(lines: 3, leading: SkeletonLeading.circle, padding: EdgeInsets.all(Gaps.xl)), SizedBox(height: Gaps.lg), SkeletonCard(lines: 4)])),
+          ),
           data: (rc) => RefreshScroll(
             onRefresh: refresh,
             children: [
@@ -93,23 +99,37 @@ class _Overall extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = rc.result;
     final t = context.tokens;
+    final pct = r.percent;
+    final large = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.4;
+    final ring = pct == null
+        ? null
+        : AnimatedRing(
+            value: (pct / 100).clamp(0.0, 1.0),
+            size: 104,
+            strokeWidth: 11,
+            color: r.result == null || r.passed ? t.brand.bright : t.dangerBright,
+            trackColor: t.brand.soft,
+            semanticLabel: '${pct.toStringAsFixed(1)} percent',
+            child: Column(mainAxisSize: MainAxisSize.min, children: [AnimatedCount(value: pct, decimals: 1, suffix: '%', style: figureStyle(context, size: 20)), Text(r.grade == null ? 'Overall' : 'Grade ${r.grade}', style: context.text.labelSmall)]),
+          );
+    final titles = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (rc.schoolName != null) Text(rc.schoolName!, style: context.text.labelMedium?.copyWith(color: t.textSecondary)),
+        Text(r.examName, style: context.text.headlineSmall),
+        Text([if (r.termName != null) r.termName!, if (rc.academicYear != null) rc.academicYear!].join('  ·  '), style: context.text.bodySmall),
+        if (r.grade != null && r.gradeRemark != null) Padding(padding: const EdgeInsets.only(top: Gaps.sm), child: StatusChip('Grade ${r.grade}  ·  ${r.gradeRemark}', tone: StatusTone.brand)),
+      ],
+    );
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (rc.schoolName != null) Text(rc.schoolName!, style: context.text.labelMedium?.copyWith(color: t.textSecondary)),
-          Text(r.examName, style: context.text.headlineSmall),
-          Text([if (r.termName != null) r.termName!, if (rc.academicYear != null) rc.academicYear!].join('  ·  '), style: context.text.bodySmall),
+          if (large || ring == null)
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [titles, if (ring != null) ...[const SizedBox(height: Gaps.md), Center(child: ring)]])
+          else
+            Row(children: [ring, const SizedBox(width: Gaps.lg), Expanded(child: titles)]),
           const Divider(height: Gaps.xl),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: Gaps.md,
-            children: [
-              Text(r.percent == null ? '-' : '${r.percent!.toStringAsFixed(1)}%', style: figureStyle(context, size: 40)),
-              if (r.grade != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: StatusChip('Grade ${r.grade}${r.gradeRemark == null ? '' : '  ·  ${r.gradeRemark}'}', tone: StatusTone.brand)),
-            ],
-          ),
-          const SizedBox(height: Gaps.sm),
           if (r.totalMarks != null && r.maxTotal != null) FactRow('Total', '${r.totalMarks!.toStringAsFixed(r.totalMarks! % 1 == 0 ? 0 : 1)} / ${r.maxTotal!.toStringAsFixed(0)}'),
           if (r.rank != null) FactRow('Class rank', '${r.rank}${r.classSize == null ? '' : ' of ${r.classSize}'}'),
           if (r.result != null) FactRow('Result', r.passed ? 'Pass' : 'Fail', valueColor: r.passed ? t.success : t.danger, bold: true),
@@ -119,6 +139,7 @@ class _Overall extends StatelessWidget {
   }
 }
 
+/// One row per subject: tinted icon, name, marks and grade, with a bar that grows to the subject's percentage.
 class _SubjectTable extends StatelessWidget {
   const _SubjectTable({required this.subjects});
   final List<SubjectResult> subjects;
@@ -126,20 +147,35 @@ class _SubjectTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final reduce = reduceMotion(context);
     return RowGroup(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Gaps.lg, vertical: 10),
-          child: Row(children: [Expanded(flex: 5, child: Text('Subject', style: context.text.labelSmall?.copyWith(color: t.textSecondary))), Expanded(flex: 3, child: Text('Marks', textAlign: TextAlign.end, style: context.text.labelSmall?.copyWith(color: t.textSecondary))), SizedBox(width: 56, child: Text('Grade', textAlign: TextAlign.end, style: context.text.labelSmall?.copyWith(color: t.textSecondary)))]),
-        ),
         for (final s in subjects)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Gaps.lg, vertical: 12),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(s.subjectName, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)), if (s.remarks != null) Text(s.remarks!, style: context.text.bodySmall)])),
-                Expanded(flex: 3, child: Text(s.isAbsent ? 'Absent' : '${s.marksObtained?.toStringAsFixed(s.marksObtained! % 1 == 0 ? 0 : 1) ?? '-'} / ${s.maxMarks.toStringAsFixed(0)}', textAlign: TextAlign.end, style: context.text.bodyMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()], color: s.isAbsent ? t.danger : null))),
-                SizedBox(width: 56, child: Align(alignment: Alignment.centerRight, child: s.grade == null ? const SizedBox.shrink() : StatusChip(s.grade!, tone: s.passed == false ? StatusTone.danger : StatusTone.neutral))),
+                Row(
+                  children: [
+                    IconTile(icon: subjectIcon(s.subjectName), color: subjectHue(t, s.subjectName), size: 36, iconSize: 20),
+                    const SizedBox(width: Gaps.md),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(s.subjectName, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)), if (s.remarks != null) Text(s.remarks!, style: context.text.bodySmall)])),
+                    const SizedBox(width: Gaps.sm),
+                    Text(s.isAbsent ? 'Absent' : '${s.marksObtained?.toStringAsFixed(s.marksObtained! % 1 == 0 ? 0 : 1) ?? '-'} / ${s.maxMarks.toStringAsFixed(0)}', textAlign: TextAlign.end, style: context.text.bodyMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()], color: s.isAbsent ? t.danger : null)),
+                    if (s.grade != null) ...[const SizedBox(width: Gaps.sm), StatusChip(s.grade!, tone: s.passed == false ? StatusTone.danger : StatusTone.neutral)],
+                  ],
+                ),
+                if (!s.isAbsent && s.percent != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Gaps.sm, left: 36 + Gaps.md),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: (s.percent! / 100).clamp(0.0, 1.0)),
+                      duration: reduce ? Duration.zero : Motion.slow,
+                      curve: Motion.emphasized,
+                      builder: (_, v, _) => ClipRRect(borderRadius: BorderRadius.circular(3), child: LinearProgressIndicator(value: v, minHeight: 6, backgroundColor: t.sunken, color: s.passed == false ? t.dangerBright : subjectHue(t, s.subjectName))),
+                    ),
+                  ),
               ],
             ),
           ),

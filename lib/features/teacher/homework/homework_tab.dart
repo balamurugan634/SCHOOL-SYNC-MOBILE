@@ -77,7 +77,7 @@ class _HomeworkList extends ConsumerWidget {
         onRefresh: refresh,
         padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 96),
         children: [
-          RowGroup(children: [for (final h in p.items) HomeworkRow(entry: h, onTap: () => context.push(TeacherRoutes.homework(h.id)))]),
+          TileStack(children: [for (final h in p.items) HomeworkRow(entry: h, onTap: () => context.push(TeacherRoutes.homework(h.id)))]),
           LoadMoreFooter(paged: p, onMore: () => ref.read(provider.notifier).loadMore()),
         ],
       ),
@@ -116,35 +116,41 @@ class HomeworkRow extends StatelessWidget {
     final stats = entry.stats;
     final showStats = stats != null && !entry.isDraft && stats.totalStudents > 0;
     final summary = [entry.title, '${entry.sectionTitle}, ${entry.subjectName}', homeworkDueText(entry.dueAt), if (showStats) '${stats.handedIn} of ${stats.totalStudents} handed in', if (showStats && stats.toReview > 0) '${stats.toReview} to review'].join('. ');
-    return Semantics(
-      button: true,
-      label: summary,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Gaps.lg, vertical: Gaps.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: Text(entry.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600))),
-                  if (entry.isDraft || entry.isClosed) ...[const SizedBox(width: Gaps.sm), HomeworkStateChip(entry.status)],
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text('${entry.sectionTitle}  ·  ${entry.subjectName}', style: context.text.bodySmall),
-              const SizedBox(height: 2),
-              Text(homeworkDueText(entry.dueAt), style: context.text.bodySmall?.copyWith(color: t.textTertiary)),
-              if (showStats) ...[
-                const SizedBox(height: Gaps.sm),
-                LabelledMeter(value: stats.handedIn / stats.totalStudents, label: '${stats.handedIn} of ${stats.totalStudents} handed in'),
-                if (stats.toReview > 0) ...[const SizedBox(height: Gaps.xs), StatusChip('${stats.toReview} to review', tone: StatusTone.info, icon: Icons.rate_review_outlined)],
+    final pending = showStats && stats.toReview > 0;
+    return AppCard(
+      onTap: onTap,
+      semanticLabel: summary,
+      padding: const EdgeInsets.all(Gaps.lg),
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                IconTile(icon: entry.isDraft ? Icons.edit_note_rounded : Icons.assignment_rounded, color: entry.isClosed || entry.isDraft ? t.textTertiary : t.chart[1], size: 44),
+                const SizedBox(width: Gaps.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(entry.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text('${entry.sectionTitle}  ·  ${entry.subjectName}', style: context.text.bodySmall),
+                      const SizedBox(height: 2),
+                      Text(homeworkDueText(entry.dueAt), style: context.text.bodySmall?.copyWith(color: t.textTertiary)),
+                    ],
+                  ),
+                ),
+                if (entry.isDraft || entry.isClosed) ...[const SizedBox(width: Gaps.sm), Flexible(child: HomeworkStateChip(entry.status))],
               ],
+            ),
+            if (showStats) ...[
+              const SizedBox(height: Gaps.md),
+              LabelledMeter(value: stats.handedIn / stats.totalStudents, label: '${stats.handedIn} of ${stats.totalStudents} handed in'),
+              if (pending) ...[const SizedBox(height: Gaps.sm), StatusChip('${stats.toReview} to review', tone: StatusTone.info, icon: Icons.rate_review_outlined)],
             ],
-          ),
+          ],
         ),
       ),
     );

@@ -16,14 +16,17 @@ DateTime _plusDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 
 /// My week: pick a day, see each period with its class, room and any cover arrangement.
 class TeacherTimetableScreen extends ConsumerStatefulWidget {
-  const TeacherTimetableScreen({super.key});
+  const TeacherTimetableScreen({super.key, this.initialDate});
+
+  /// Open on this day (a cover notification names the date).
+  final DateTime? initialDate;
 
   @override
   ConsumerState<TeacherTimetableScreen> createState() => _TeacherTimetableScreenState();
 }
 
 class _TeacherTimetableScreenState extends ConsumerState<TeacherTimetableScreen> {
-  late DateTime _selected = _midnight(DateTime.now());
+  late DateTime _selected = _midnight(widget.initialDate ?? DateTime.now());
   DateTime get _monday => _mondayOf(_selected);
 
   void _shiftWeek(int weeks) => setState(() => _selected = _plusDays(_selected, 7 * weeks));

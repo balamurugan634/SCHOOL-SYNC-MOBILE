@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/design.dart';
 import '../../data/models/me.dart';
 import '../auth/session.dart';
+import 'entry_widgets.dart';
 
 class _Slide {
   const _Slide(this.role, this.illo, this.audience, this.title, this.body);
@@ -25,9 +26,9 @@ const _slides = <_Slide>[
   _Slide(
     Experience.parent,
     Illo.onboardingParent,
-    'Parents',
-    'Follow each of your children',
-    'Switch between children to see attendance, results, fees and school notices, and apply for leave.',
+    'Families',
+    'One login for the whole family',
+    'Sign in with your child\'s student login to see attendance, results and fees, pay, apply for leave and meet teachers. Add each child to switch between them.',
   ),
   _Slide(
     Experience.teacher,
@@ -45,7 +46,7 @@ const _slides = <_Slide>[
   ),
 ];
 
-/// Four typographic slides, one monochrome glyph each. Shown once.
+/// Four welcome pages: a soft illustration panel, who it is for, a headline and one sentence. Shown once.
 class IntroScreen extends ConsumerStatefulWidget {
   const IntroScreen({super.key});
 
@@ -76,7 +77,7 @@ class _IntroScreenState extends ConsumerState<IntroScreen> {
     if (_isLast) {
       _finish();
     } else {
-      _controller.nextPage(duration: Motion.slow, curve: Curves.easeOut);
+      _controller.nextPage(duration: reduceMotion(context) ? Motion.reduced : Motion.slow, curve: Motion.emphasized);
     }
   }
 
@@ -84,19 +85,22 @@ class _IntroScreenState extends ConsumerState<IntroScreen> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Scaffold(
-      backgroundColor: t.surface,
+      backgroundColor: t.bg,
       body: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(Gaps.page, 8, 8, 0),
+              padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.sm, 0),
               child: Row(
                 children: [
-                  BrandTile(color: t.brandDefault, size: 28),
+                  BrandTile(color: t.brandDefault, size: 32),
                   const SizedBox(width: 10),
-                  Text('SchoolSync', style: context.text.titleMedium),
-                  const Spacer(),
-                  Opacity(opacity: _isLast ? 0 : 1, child: IgnorePointer(ignoring: _isLast, child: GhostButton(label: 'Skip', onPressed: _finish))),
+                  Expanded(child: Text('SchoolSync', style: context.text.titleMedium)),
+                  AnimatedOpacity(
+                    opacity: _isLast ? 0 : 1,
+                    duration: Motion.fast,
+                    child: IgnorePointer(ignoring: _isLast, child: ExcludeSemantics(excluding: _isLast, child: GhostButton(label: 'Skip', onPressed: _finish))),
+                  ),
                 ],
               ),
             ),
@@ -105,48 +109,16 @@ class _IntroScreenState extends ConsumerState<IntroScreen> {
                 controller: _controller,
                 itemCount: _slides.length,
                 onPageChanged: (i) => setState(() => _index = i),
-                itemBuilder: (context, i) {
-                  final s = _slides[i];
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Gaps.xxl),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Center(child: IllustrationView(s.illo, width: 280, accent: s.role == Experience.management ? null : t.roleTint(s.role))),
-                        const SizedBox(height: Gaps.xl),
-                        Text(s.audience, style: context.text.labelMedium?.copyWith(color: t.textSecondary)),
-                        const SizedBox(height: 6),
-                        Text(s.title, style: context.text.displaySmall),
-                        const SizedBox(height: Gaps.md),
-                        Text(s.body, style: context.text.bodyLarge?.copyWith(color: t.textSecondary)),
-                        const SizedBox(height: Gaps.xl),
-                      ],
-                    ),
-                  );
-                },
+                itemBuilder: (context, i) => _SlidePage(slide: _slides[i], index: i),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(Gaps.xxl, 0, Gaps.xxl, Gaps.xl),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(Gaps.xxl, Gaps.sm, Gaps.xxl, Gaps.xl),
+              child: Column(
                 children: [
-                  Semantics(
-                    label: 'Page ${_index + 1} of ${_slides.length}',
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < _slides.length; i++)
-                          Container(
-                            margin: const EdgeInsets.only(right: 6),
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(shape: BoxShape.circle, color: i == _index ? t.brand.solid : t.borderStrong),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const Spacer(),
-                  SizedBox(width: 140, child: PrimaryButton(label: _isLast ? 'Get started' : 'Next', loading: _finishing, onPressed: _next)),
+                  AnimatedDots(count: _slides.length, index: _index),
+                  const SizedBox(height: Gaps.xl),
+                  PrimaryButton(label: _isLast ? 'Get started' : 'Next', trailingIcon: Icons.arrow_forward_rounded, loading: _finishing, onPressed: _next),
                 ],
               ),
             ),
@@ -155,4 +127,92 @@ class _IntroScreenState extends ConsumerState<IntroScreen> {
       ),
     );
   }
+}
+
+class _SlidePage extends StatelessWidget {
+  const _SlidePage({required this.slide, required this.index});
+
+  final _Slide slide;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final tint = slide.role == Experience.management ? t.brand.bright : t.roleTint(slide.role);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // The illustration panel takes what the text leaves, between 150 and 300 dp; with large text it shrinks so the words get the room.
+        final large = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
+        final panel = large ? 140.0 : (box.maxHeight * .44).clamp(150.0, 300.0);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: Gaps.xxl, vertical: Gaps.sm),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight - Gaps.lg),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FadeSlideIn(
+                  once: 'intro-illo:$index',
+                  duration: Motion.slow,
+                  child: _IlloPanel(height: panel, tint: tint, illo: slide.illo, accent: slide.role == Experience.management ? null : t.roleTint(slide.role)),
+                ),
+                const SizedBox(height: Gaps.xl),
+                FadeSlideIn(once: 'intro-text:$index', delay: Motion.stagger, child: RoleChip(label: slide.audience, tint: tint)),
+                const SizedBox(height: Gaps.md),
+                FadeSlideIn(once: 'intro-title:$index', delay: Motion.stagger * 2, child: Text(slide.title, style: context.text.h1)),
+                const SizedBox(height: Gaps.md),
+                FadeSlideIn(once: 'intro-body:$index', delay: Motion.stagger * 3, child: Text(slide.body, style: context.text.bodyLarge?.copyWith(color: t.textSecondary))),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The soft picture area: a rounded wash of the role's colour fading into the school's, with the illustration on top.
+class _IlloPanel extends StatelessWidget {
+  const _IlloPanel({required this.height, required this.tint, required this.illo, required this.accent});
+
+  final double height;
+  final Color tint;
+  final Illo illo;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final base = Tint(tint);
+    return Semantics(
+      container: true,
+      child: Container(
+        height: height,
+        width: double.infinity,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Radii.xxl),
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [base.soft(t), t.brand.soft]),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(top: -height * .25, right: -height * .1, child: _Disc(size: height * .7, color: tint.withValues(alpha: t.dark ? .12 : .14))),
+            Positioned(bottom: -height * .3, left: -height * .15, child: _Disc(size: height * .65, color: t.brand.bright.withValues(alpha: t.dark ? .10 : .12))),
+            Padding(padding: const EdgeInsets.all(Gaps.lg), child: IllustrationView(illo, height: height - Gaps.xxl, accent: accent)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Disc extends StatelessWidget {
+  const _Disc({required this.size, required this.color});
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(child: Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, color: color)));
 }

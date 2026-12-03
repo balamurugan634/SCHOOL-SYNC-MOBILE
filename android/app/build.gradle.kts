@@ -36,6 +36,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // Some plugins ship x86 libraries whatever is being built. Left in an ARM-only APK they let an x86 device install an app that
+    // has no engine for it and crashes at start, so they are dropped unless x86_64 was asked for.
+    val targets = (project.findProperty("target-platform") as String?)?.split(",").orEmpty()
+    if (targets.isNotEmpty() && "android-x64" !in targets) {
+        packaging { jniLibs { excludes += listOf("lib/x86_64/**", "lib/x86/**") } }
+    }
+
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {

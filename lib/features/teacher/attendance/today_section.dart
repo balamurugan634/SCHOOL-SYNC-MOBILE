@@ -10,7 +10,8 @@ import '../../workspace/workspace.dart';
 import 'attendance_providers.dart';
 import 'roll_call_widgets.dart';
 
-/// Today: the sections (or period slots) I take attendance for, marked or not, one tap from the roll call.
+/// Today: the sections (or period slots, or halves of the day) I take attendance for, marked or not, one tap from the roll call.
+/// In halves mode a section has two cards ("Grade 6 A · First half", "Grade 6 A · Second half"), each opening its own half.
 class TodaySection extends ConsumerWidget {
   const TodaySection({super.key});
 
@@ -31,20 +32,33 @@ class TodaySection extends ConsumerWidget {
         onRefresh: refresh,
         children: [
           if (!d.isWorkingDay || d.holiday != null) ...[
-            InfoBanner(tone: BannerTone.info, icon: Icons.event_outlined, title: d.holiday != null ? 'Holiday: ${d.holiday}' : 'No school today', message: 'Attendance cannot be taken today. You can still open earlier days from History.'),
+            InfoBanner(
+              tone: BannerTone.info,
+              icon: Icons.event_outlined,
+              title: d.holiday != null ? 'Holiday: ${d.holiday}' : 'No school today',
+              message: 'Attendance cannot be taken today. You can still open earlier days from History.',
+            ),
             const SizedBox(height: Gaps.md),
           ],
           if (d.items.isEmpty)
             EmptyState(
               icon: Icons.fact_check_outlined,
               title: 'No attendance to take today',
-              message: d.mode == 'period' ? 'You have no teaching periods today.' : 'In this school only the class teacher takes the daily roll call. If you lead a class it will appear here.',
+              message: switch (d.mode) {
+                'period' => 'You have no teaching periods today.',
+                'halves' => 'In this school only the class teacher takes the roll call, once for the first half and once for the second half of the day. If you lead a class both will appear here.',
+                _ => 'In this school only the class teacher takes the daily roll call. If you lead a class it will appear here.',
+              },
               compact: true,
             )
           else ...[
             _Summary(today: d),
             const SizedBox(height: Gaps.md),
-            for (final item in d.items) Padding(padding: const EdgeInsets.only(bottom: Gaps.sm), child: _TodayCard(item: item, periodMode: d.mode == 'period')),
+            for (final item in d.items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Gaps.sm),
+                child: _TodayCard(item: item, periodMode: d.mode == 'period'),
+              ),
           ],
         ],
       ),
@@ -82,13 +96,13 @@ class _TodayCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
     final canMark = ref.can('attendance:create');
-    final path = TeacherRoutes.rollCall(item.sectionId, periodId: item.periodId);
-    final detail = [if (periodMode && item.periodName != null) item.periodName!, ?item.subjectName, plural(item.strength, 'student')].join(' · ');
+    final path = TeacherRoutes.rollCall(item.sectionId, periodId: item.periodId, half: item.half);
+    final detail = [if (periodMode && item.periodLabel != null) item.periodLabel!, ?item.subjectName, plural(item.strength, 'student')].join(' · ');
     // A column, not a row: the state chip never competes with the class name for width (text can scale to 200%).
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(item.sectionName, style: context.text.titleMedium),
+        Text(item.title, style: context.text.titleMedium),
         const SizedBox(height: 2),
         Text(detail, style: context.text.bodySmall),
         const SizedBox(height: Gaps.sm),
@@ -98,14 +112,21 @@ class _TodayCard extends ConsumerWidget {
     if (item.marked) {
       return AppCard(
         onTap: () => context.push(path),
-        semanticLabel: '${item.sectionName}, marked. Open to review',
+        semanticLabel: '${item.title}, marked. Open to review',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             header,
-            if (item.counts != null) ...[const SizedBox(height: Gaps.sm), CountChips(counts: item.counts!)],
+            if (item.counts != null) ...[const SizedBox(height: Gaps.sm), CountChips(counts: item.counts!, showHalfDay: item.half == null)],
             const SizedBox(height: Gaps.sm),
-            Row(children: [Expanded(child: Text(canMark ? 'Review or change' : 'View', style: context.text.labelMedium?.copyWith(color: t.brand.ink))), Icon(Icons.chevron_right_rounded, color: t.textTertiary)]),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(canMark ? 'Review or change' : 'View', style: context.text.labelMedium?.copyWith(color: t.brand.ink)),
+                ),
+                Icon(Icons.chevron_right_rounded, color: t.textTertiary),
+              ],
+            ),
           ],
         ),
       );
@@ -113,7 +134,11 @@ class _TodayCard extends ConsumerWidget {
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [header, const SizedBox(height: Gaps.md), PrimaryButton(label: canMark ? 'Take attendance' : 'Open', icon: canMark ? Icons.touch_app_outlined : Icons.visibility_outlined, onPressed: () => context.push(path))],
+        children: [
+          header,
+          const SizedBox(height: Gaps.md),
+          PrimaryButton(label: canMark ? 'Take attendance' : 'Open', icon: canMark ? Icons.touch_app_outlined : Icons.visibility_outlined, onPressed: () => context.push(path)),
+        ],
       ),
     );
   }

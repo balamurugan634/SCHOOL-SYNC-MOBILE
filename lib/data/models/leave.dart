@@ -5,10 +5,22 @@ enum LeaveType {
   casual,
   family,
   event,
-  other;
+  other,
+
+  /// Staff only: loss of pay, always without salary and with no allowance. Students and parents never see it.
+  unpaid;
+
+  /// The kinds a student or parent can ask for.
+  static const studentTypes = [sick, casual, family, event, other];
+
+  /// The kinds a staff member can ask for: the student ones plus unpaid leave.
+  static const staffTypes = [sick, casual, family, event, other, unpaid];
 
   static LeaveType parse(String? v) => LeaveType.values.firstWhere((e) => e.name == v, orElse: () => other);
-  String get label => switch (this) { sick => 'Sick', casual => 'Casual', family => 'Family', event => 'Event', other => 'Other' };
+  String get label => switch (this) { sick => 'Sick', casual => 'Casual', family => 'Family', event => 'Event', other => 'Other', unpaid => 'Unpaid leave (loss of pay)' };
+
+  /// "Casual leave", "Unpaid leave (loss of pay)": the label as a title.
+  String get title => this == unpaid ? label : '$label leave';
 }
 
 class LeaveRequest {

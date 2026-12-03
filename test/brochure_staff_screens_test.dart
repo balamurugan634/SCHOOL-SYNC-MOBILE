@@ -191,6 +191,9 @@ Future<void> _shoot(
     ],
   );
 
+  // still pictures: with motion on, the "live" dot of a running period loops and the screen never settles (it depends on the time of day)
+  tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   await tester.pumpWidget(
     ProviderScope(
       retry: (_, _) => null,

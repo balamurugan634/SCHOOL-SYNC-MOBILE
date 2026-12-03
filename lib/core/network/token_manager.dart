@@ -9,7 +9,15 @@ import '../util/site_address.dart';
 import 'app_exception.dart';
 import 'device_meta.dart';
 
-enum SessionEndReason { expired, disabled, userInitiated, changedSchool }
+enum SessionEndReason {
+  expired,
+  disabled,
+  userInitiated,
+  changedSchool,
+
+  /// The refresh was refused with 403 `PARENT_LOGIN_RETIRED`: the school switched parent sign-ins off.
+  parentRetired,
+}
 
 /// Owns the access/refresh token pair.
 ///
@@ -114,6 +122,10 @@ class TokenManager {
         } else if (ex.code == 'ACCOUNT_DISABLED') {
           await clear();
           _end(SessionEndReason.disabled);
+        } else if (ex.isParentLoginRetired) {
+          // A parent session that outlived the switch to "one login per family": it can never be refreshed again.
+          await clear();
+          _end(SessionEndReason.parentRetired);
         }
         // Network / server errors: keep the session, let the caller surface the error.
         throw ex;

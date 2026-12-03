@@ -13,7 +13,7 @@ import 'error_copy.dart';
 /// Each file is uploaded to `POST /files` with [purpose] (homework | announcement | material ...) as soon as it is
 /// chosen; [onChanged] gets the uploaded attachments (`{fileId, name, mimeType, sizeBytes}`) every time the list changes.
 class AttachmentEditor extends ConsumerStatefulWidget {
-  const AttachmentEditor({super.key, required this.purpose, required this.attachments, required this.onChanged, this.max = 10, this.enabled = true, this.label = 'Attachments'});
+  const AttachmentEditor({super.key, required this.purpose, required this.attachments, required this.onChanged, this.max = 10, this.enabled = true, this.label = 'Attachments', this.allowedExtensions, this.onBusyChanged});
 
   final String purpose;
   final List<Attachment> attachments;
@@ -21,6 +21,12 @@ class AttachmentEditor extends ConsumerStatefulWidget {
   final int max;
   final bool enabled;
   final String label;
+
+  /// Restricts "Choose a file" to these extensions (for example `['pdf']`); null = any file.
+  final List<String>? allowedExtensions;
+
+  /// Called with true while a file is uploading and false when none is (a form can hold its Send button until then).
+  final ValueChanged<bool>? onBusyChanged;
 
   @override
   ConsumerState<AttachmentEditor> createState() => _AttachmentEditorState();
@@ -31,8 +37,9 @@ class _AttachmentEditorState extends ConsumerState<AttachmentEditor> {
   String? _error;
 
   Future<void> _add() async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
+    final choice = await showAppSheet<String>(
+      context,
+      isScrollControlled: false,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -49,7 +56,8 @@ class _AttachmentEditorState extends ConsumerState<AttachmentEditor> {
     try {
       final picked = <({String path, String name})>[];
       if (choice == 'file') {
-        final res = await FilePicker.pickFiles();
+        final exts = widget.allowedExtensions;
+        final res = await (exts == null ? FilePicker.pickFiles() : FilePicker.pickFiles(type: FileType.custom, allowedExtensions: exts));
         for (final f in res) {
           final path = f.path;
           if (path != null) picked.add((path: path, name: f.name));
@@ -72,6 +80,7 @@ class _AttachmentEditorState extends ConsumerState<AttachmentEditor> {
       _uploading++;
       _error = null;
     });
+    if (_uploading == 1) widget.onBusyChanged?.call(true);
     try {
       final a = await ref.read(filesRepositoryProvider).upload(path, name: name, purpose: widget.purpose);
       if (mounted) widget.onChanged([...widget.attachments, a]);
@@ -79,6 +88,7 @@ class _AttachmentEditorState extends ConsumerState<AttachmentEditor> {
       if (mounted) setState(() => _error = 'Could not upload $name. ${friendlyError(e)}');
     } finally {
       if (mounted) setState(() => _uploading--);
+      if (_uploading == 0) widget.onBusyChanged?.call(false);
     }
   }
 

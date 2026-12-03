@@ -41,7 +41,17 @@ class ManagementFinanceScreen extends ConsumerWidget {
                   await ref.read(financeSummaryProvider.future);
                 } catch (_) {}
               },
-              children: [_Summary(f: f), const SizedBox(height: Gaps.md), _Pending(f: f), const SizedBox(height: Gaps.md), _Chart(f: f), const SizedBox(height: Gaps.md), const _Aging(), const SizedBox(height: Gaps.md), const _Links()],
+              children: [
+                _Summary(f: f),
+                const SizedBox(height: Gaps.md),
+                _Pending(f: f),
+                const SizedBox(height: Gaps.md),
+                _Chart(f: f),
+                const SizedBox(height: Gaps.md),
+                const _Aging(),
+                const SizedBox(height: Gaps.md),
+                const _Links(),
+              ],
             ),
           ),
         ),
@@ -61,23 +71,45 @@ class _Summary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: MoneyFact(label: 'Collected', minor: f.netCollectedMinor, currency: f.currency)), const SizedBox(width: Gaps.md), Expanded(child: MoneyFact(label: 'Outstanding', minor: f.outstandingMinor, currency: f.currency))]),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: MoneyFact(label: 'Collected', minor: f.netCollectedMinor, currency: f.currency),
+              ),
+              const SizedBox(width: Gaps.md),
+              Expanded(
+                child: MoneyFact(label: 'Outstanding', minor: f.outstandingMinor, currency: f.currency),
+              ),
+            ],
+          ),
           const SizedBox(height: Gaps.lg),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: MoneyFact(label: 'Overdue', minor: f.overdueMinor, currency: f.currency, color: f.overdueMinor > 0 ? t.danger : null)),
+              Expanded(
+                child: MoneyFact(label: 'Overdue', minor: f.overdueMinor, currency: f.currency, color: f.overdueMinor > 0 ? t.danger : null),
+              ),
               const SizedBox(width: Gaps.md),
-              Expanded(child: f.expensesMinor == null ? const SizedBox.shrink() : MoneyFact(label: 'Expenses', minor: f.expensesMinor!, currency: f.currency)),
+              Expanded(
+                child: f.expensesMinor == null ? const SizedBox.shrink() : MoneyFact(label: 'Expenses', minor: f.expensesMinor!, currency: f.currency),
+              ),
             ],
           ),
           if (f.collectionRatePercent != null) ...[
             const SizedBox(height: Gaps.lg),
-            Text('Collection rate, of ${formatMinor(f.invoicedMinor, currency: f.currency)} invoiced', style: context.text.labelSmall?.copyWith(color: t.textSecondary)),
+            Text(
+              'Collection rate, of ${formatMinor(f.invoicedMinor, currency: f.currency)} invoiced',
+              style: context.text.labelSmall?.copyWith(color: t.textSecondary),
+            ),
             const SizedBox(height: 4),
             MeterBar(value: f.collectionRatePercent! / 100, label: '${f.collectionRatePercent!.toStringAsFixed(1)}%', semanticLabel: 'Collection rate'),
           ],
-          if (f.from != null && f.to != null) Padding(padding: const EdgeInsets.only(top: Gaps.md), child: Text('${fmtFull(f.from!)} to ${fmtFull(f.to!)}', style: context.text.bodySmall)),
+          if (f.from != null && f.to != null)
+            Padding(
+              padding: const EdgeInsets.only(top: Gaps.md),
+              child: Text('${fmtFull(f.from!)} to ${fmtFull(f.to!)}', style: context.text.bodySmall),
+            ),
         ],
       ),
     );
@@ -95,14 +127,26 @@ class _Pending extends ConsumerWidget {
     void add(String label, int? n, IconData icon, String kind, String approve) {
       if (n == null) return;
       final canAct = ref.can(approve);
-      rows.add(ListRow(title: label, subtitle: n == 0 ? 'Nothing waiting' : '$n waiting for approval', leading: icon, onTap: canAct ? () => context.push(ManagementRoutes.approval(kind)) : null, trailing: n > 0 ? StatusChip('$n', tone: StatusTone.warning, icon: Icons.hourglass_empty_rounded) : null));
+      rows.add(
+        ListRow(
+          title: label,
+          subtitle: n == 0 ? 'Nothing waiting' : '$n waiting for approval',
+          leading: icon,
+          onTap: canAct ? () => context.push(ManagementRoutes.approval(kind)) : null,
+          trailing: n > 0 ? StatusChip('$n', tone: StatusTone.warning, icon: Icons.hourglass_empty_rounded) : null,
+        ),
+      );
     }
 
     add('Refund requests', f.pendingRefunds, Icons.currency_rupee_rounded, 'refunds', 'payments:approve');
     add('Concessions', f.pendingConcessions, Icons.percent_rounded, 'concessions', 'fees:approve');
     add('Expenses', f.pendingExpenses, Icons.request_quote_outlined, 'expenses', 'expenses:approve');
     if (rows.isEmpty) return const SizedBox.shrink();
-    return SectionCard(title: 'Waiting for approval', padding: const EdgeInsets.only(bottom: Gaps.xs), child: Column(children: rows));
+    return SectionCard(
+      title: 'Waiting for approval',
+      padding: const EdgeInsets.only(bottom: Gaps.xs),
+      child: Column(children: rows),
+    );
   }
 }
 
@@ -111,7 +155,10 @@ class _Chart extends StatelessWidget {
   final FinanceSummary f;
 
   @override
-  Widget build(BuildContext context) => SectionCard(title: 'Collected by month', child: MonthlyMoneyChart(months: f.byMonth, currency: f.currency));
+  Widget build(BuildContext context) => SectionCard(
+    title: 'Collected by month',
+    child: MonthlyMoneyChart(months: f.byMonth, currency: f.currency),
+  );
 }
 
 class _Aging extends ConsumerWidget {
@@ -122,7 +169,12 @@ class _Aging extends ConsumerWidget {
     final v = ref.watch(outstandingProvider('grade'));
     return v.when(
       loading: () => const SkeletonList(count: 1, padding: EdgeInsets.zero),
-      error: (e, _) => AppException.from(e).kind == ErrorKind.forbidden ? const SizedBox.shrink() : SizedBox(height: 240, child: ErrorState(compact: true, error: e, onRetry: () => ref.invalidate(outstandingProvider))),
+      error: (e, _) => AppException.from(e).kind == ErrorKind.forbidden
+          ? const SizedBox.shrink()
+          : ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 240),
+              child: ErrorState(compact: true, error: e, onRetry: () => ref.invalidate(outstandingProvider)),
+            ),
       data: (o) => SectionCard(
         title: 'What is owed, by age',
         action: 'By class',

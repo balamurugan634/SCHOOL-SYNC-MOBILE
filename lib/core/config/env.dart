@@ -31,6 +31,20 @@ abstract final class Env {
     defaultValue: 'https://play.google.com/store/apps/details?id=com.schoolsync.app',
   );
 
+  // --- Live school bus map (all optional) ---
+
+  /// Raster tile URL template (`{z}/{x}/{y}`). The default is the public OpenStreetMap server, which is for light use only:
+  /// a production build must point this at a paid or self-hosted tile provider (see the README, "Map tiles").
+  static const mapTileUrl = String.fromEnvironment('MAP_TILE_URL', defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+
+  /// Attribution text and link shown on the map. Change them together with [mapTileUrl]: the provider dictates the wording.
+  static const mapAttribution = String.fromEnvironment('MAP_ATTRIBUTION', defaultValue: 'OpenStreetMap contributors');
+  static const mapAttributionUrl = String.fromEnvironment('MAP_ATTRIBUTION_URL', defaultValue: 'https://www.openstreetmap.org/copyright');
+
+  /// Sent as `User-Agent: flutter_map (<id>)` with every tile request, as the OSM tile policy asks. Keep in step with the
+  /// application id (README 9.1).
+  static const mapUserAgentPackage = 'com.schoolsync.app';
+
   // --- Firebase (all optional) ---
   static const firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
   static const firebaseAppId = String.fromEnvironment('FIREBASE_APP_ID');

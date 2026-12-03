@@ -447,7 +447,29 @@ void main() {
       await repo.savePreference(prefs.first.copyWith(push: false));
       final b = api.find('PUT', '/notifications/preferences')!.body as Map;
       expect(b['preferences'], [
-        {'category': prefs.first.category, 'push': false, 'email': prefs.first.email},
+        {'category': prefs.first.category, 'push': false, 'email': prefs.first.email, 'whatsapp': true},
+      ]);
+    });
+
+    test('preferences expose the WhatsApp availability and save the whatsapp switch', () async {
+      api.on('GET /notifications/preferences', {
+        'categories': [
+          {'category': 'attendance', 'label': 'Attendance', 'push': true, 'email': false, 'whatsapp': true},
+        ],
+        'whatsapp': {
+          'enabled': true,
+          'categories': ['attendance'],
+        },
+      });
+      api.on('PUT /notifications/preferences', {'ok': true});
+      final repo = c.read(notificationsRepositoryProvider);
+      final r = await repo.preferencesWithWhatsApp();
+      expect(r.whatsapp.offers('attendance'), isTrue);
+      expect(r.whatsapp.offers('fees'), isFalse);
+      expect((await repo.preferences()).single.category, 'attendance');
+      await repo.savePreference(r.categories.single.copyWith(whatsapp: false));
+      expect((api.find('PUT', '/notifications/preferences')!.body as Map)['preferences'], [
+        {'category': 'attendance', 'push': true, 'email': false, 'whatsapp': false},
       ]);
     });
   });

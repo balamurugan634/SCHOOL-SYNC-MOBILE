@@ -29,6 +29,10 @@ class StaffLeaveRepository {
 
   Future<StaffLeaveBalance> balance() async => StaffLeaveBalance.fromJson(jsonMap(await _api.get('/staff-leave/balance')));
 
+  /// What would happen to these dates: how many days are loss of pay, the yearly allowance left, and a warning. Never blocks the request.
+  Future<LeavePreview> previewStaffLeave({required LeaveType type, required DateTime from, required DateTime to}) async =>
+      LeavePreview.fromJson(jsonMap(await _api.get('/staff-leave/preview', query: {'leaveType': type.name, 'fromDate': isoDay(from), 'toDate': isoDay(to)})));
+
   Future<void> applyStaffLeave({required LeaveType type, required DateTime from, required DateTime to, required String reason}) async {
     await _api.post('/staff-leave', data: {'leaveType': type.name, 'fromDate': isoDay(from), 'toDate': isoDay(to), 'reason': reason.trim()});
   }

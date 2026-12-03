@@ -9,6 +9,7 @@ import '../../../data/models/staff/leave.dart';
 import '../../../data/repositories/staff/staff_leave_repository.dart';
 import '../workspace.dart';
 import 'leave_form_sheet.dart';
+import 'leave_logic.dart';
 import 'me_providers.dart';
 
 /// My own staff leave: what I have taken, what is waiting, and a form to ask for more.
@@ -26,7 +27,7 @@ class MyLeaveScreen extends ConsumerWidget {
   }
 
   Future<void> _cancel(BuildContext context, WidgetRef ref, StaffLeaveItem l) async {
-    final ok = await confirmAction(context, title: 'Cancel this leave request?', message: '${l.leaveType.label} leave, ${_range(l)}, will be withdrawn.', confirmLabel: 'Cancel request', destructive: true);
+    final ok = await confirmAction(context, title: 'Cancel this leave request?', message: '${l.leaveType.title}, ${_range(l)}, will be withdrawn.', confirmLabel: 'Cancel request', destructive: true);
     if (!ok || !context.mounted) return;
     await runWrite(context, ref, () => ref.read(staffLeaveRepositoryProvider).cancelStaffLeave(l.id), success: 'The request was cancelled.');
     _reload(ref);
@@ -90,16 +91,51 @@ class _Balance extends ConsumerWidget {
         skipLoadingOnReload: true,
         loading: () => const Skeletonizer(child: Padding(padding: EdgeInsets.symmetric(vertical: Gaps.sm), child: Column(children: [Bone.text(words: 5), SizedBox(height: 8), Bone.text(words: 3)]))),
         error: (e, _) => ErrorState(error: e, compact: true, onRetry: () => ref.invalidate(staffLeaveBalanceProvider)),
-        data: (v) => v.lines.isEmpty && v.totalPendingDays == 0
-            ? const QuietLine('No leave taken or waiting this year.', icon: Icons.beach_access_outlined)
-            : Column(
-                children: [
-                  for (final l in v.lines) FactRow(l.leaveType.label, '${l.approvedDays} ${l.approvedDays == 1 ? 'day' : 'days'} taken${l.pendingDays > 0 ? ', ${l.pendingDays} waiting' : ''}'),
-                  const Divider(),
-                  FactRow('Total taken', '${v.totalApprovedDays} ${v.totalApprovedDays == 1 ? 'day' : 'days'}', bold: true),
-                  if (v.totalPendingDays > 0) FactRow('Waiting for a decision', '${v.totalPendingDays} ${v.totalPendingDays == 1 ? 'day' : 'days'}'),
-                ],
-              ),
+        data: (v) {
+          final lossOfPay = lossOfPaySummary(v);
+          return v.lines.isEmpty && v.totalPendingDays == 0 && lossOfPay == null
+              ? const QuietLine('No leave taken or waiting this year.', icon: Icons.beach_access_outlined)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final l in v.lines) _BalanceRow(l),
+                    const Divider(),
+                    FactRow('Total taken', '${v.totalApprovedDays} ${v.totalApprovedDays == 1 ? 'day' : 'days'}', bold: true),
+                    if (v.totalPendingDays > 0) FactRow('Waiting for a decision', '${v.totalPendingDays} ${v.totalPendingDays == 1 ? 'day' : 'days'}'),
+                    if (lossOfPay != null) FactRow('Loss of pay (no salary)', lossOfPay, valueColor: context.tokens.warning),
+                    if (v.excessLeaveIsUnpaid && v.lines.any((l) => l.hasAllowance)) Padding(padding: const EdgeInsets.only(top: Gaps.xs), child: Text('Leave beyond a yearly allowance is loss of pay.', style: context.text.bodySmall?.copyWith(color: context.tokens.textSecondary))),
+                  ],
+                );
+        },
+      ),
+    );
+  }
+}
+
+/// One leave type: how much of the yearly allowance is used, as a bar and a few short facts.
+class _BalanceRow extends StatelessWidget {
+  const _BalanceRow(this.line);
+  final LeaveBalanceLine line;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final facts = balanceFacts(line);
+    final used = allowanceUsed(line);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Semantics(
+        container: true,
+        label: '${line.leaveType.label}: ${facts.join(', ')}',
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(line.leaveType.label, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+            if (used != null) Padding(padding: const EdgeInsets.only(top: 6, bottom: 4), child: MeterBar(value: used)),
+            Text(facts.join('  ·  '), style: context.text.bodySmall?.copyWith(color: line.unpaidDays > 0 ? t.warning : t.textSecondary)),
+          ],
+        ),
       ),
     );
   }
@@ -115,15 +151,16 @@ class _LeaveCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return AppCard(
-      semanticLabel: '${l.leaveType.label} leave, ${MyLeaveScreen._range(l)}, ${l.status}',
+      semanticLabel: '${l.leaveType.title}, ${MyLeaveScreen._range(l)}, ${l.status}${l.lossOfPayNote == null ? '' : ', ${l.lossOfPayNote}'}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [Expanded(child: Text('${l.leaveType.label} leave', style: context.text.titleMedium)), DecisionChip(l.status)]),
+          Row(children: [Expanded(child: Text(l.leaveType.title, style: context.text.titleMedium)), DecisionChip(l.status)]),
           const SizedBox(height: 2),
           Text('${MyLeaveScreen._range(l)}  ·  ${plural(l.days, 'school day')}', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)),
           const SizedBox(height: Gaps.sm),
           Text(l.reason, style: context.text.bodyMedium),
+          if (l.lossOfPayNote != null) ...[const SizedBox(height: Gaps.sm), InfoBanner(tone: BannerTone.warning, icon: Icons.payments_outlined, message: l.lossOfPayNote!)],
           if (l.decidedByName != null || (l.decisionNote ?? '').isNotEmpty) ...[
             const SizedBox(height: Gaps.sm),
             AppCard(

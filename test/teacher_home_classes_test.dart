@@ -82,6 +82,13 @@ Future<void> _pumpRouted(WidgetTester tester, Widget screen, {required FakeServe
   );
 }
 
+/// `pumpAndSettle` never ends while the "Now" class shows its pulsing dot (a looping animation): pump for a fixed time instead.
+Future<void> _settleLive(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   group('TeacherHomeScreen', () {
     testWidgets('a section not yet marked is one tap from its roll call', (tester) async {
@@ -94,6 +101,20 @@ void main() {
       expect(find.text('Roll call'), findsOneWidget);
       final section = ((d['attendance'] as Map)['items'] as List).first['sectionName'] as String;
       await tester.tap(find.text(section));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ROLL ${((d['attendance'] as Map)['items'] as List).first['sectionId']}'), findsOneWidget);
+    });
+
+    testWidgets('the hero counts what is pending and its button opens the one unmarked roll call', (tester) async {
+      final d = _dash();
+      final server = FakeServer()..on('GET /dashboard/teacher', d);
+      await _pumpRouted(tester, const TeacherHomeScreen(), server: server);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('pending task'), findsOneWidget);
+      expect(find.text('Needs your attention'), findsOneWidget);
+      expect(find.textContaining('1 class to mark'), findsOneWidget);
+      // The hero's call to action comes first in the tree; the quick action of the same name follows it.
+      await tester.tap(find.text('Mark attendance').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('ROLL ${((d['attendance'] as Map)['items'] as List).first['sectionId']}'), findsOneWidget);
     });
@@ -117,9 +138,12 @@ void main() {
     testWidgets('timetable: the current period is marked Now (word and tint), covered lessons say you are free', (tester) async {
       final server = FakeServer()..on('GET /dashboard/teacher', _dash(withCurrent: true));
       await _pumpRouted(tester, const TeacherHomeScreen(), server: server);
-      await tester.pumpAndSettle();
-      expect(find.text('Today'), findsOneWidget);
+      await _settleLive(tester);
+      expect(find.text('Today\'s classes'), findsOneWidget);
       expect(find.text('Now'), findsOneWidget);
+      // The live dot has a body (it once collapsed to nothing inside its Stack).
+      final dot = find.descendant(of: find.byType(PulseDot), matching: find.byType(SizedBox)).first;
+      expect(tester.getSize(dot).width, greaterThan(0));
       expect(find.text('Free'), findsOneWidget, reason: 'period 1 is covered by a substitute in the capture');
       expect(find.textContaining('is covering your class'), findsOneWidget);
     });
@@ -194,7 +218,7 @@ void main() {
     testWidgets('200% text scale: no overflow anywhere on Home', (tester) async {
       final server = FakeServer()..on('GET /dashboard/teacher', _dash(withCurrent: true));
       await _pumpRouted(tester, const TeacherHomeScreen(), server: server, size: const Size(360, 3600), textScale: 2);
-      await tester.pumpAndSettle();
+      await _settleLive(tester);
       expect(tester.takeException(), isNull);
     });
   });

@@ -61,6 +61,23 @@ _Tlv _readTlv(Uint8List d, int offset) {
   return _Tlv(tag, offset, valueStart, end);
 }
 
+/// An [HttpClient] that trusts *only* a server whose leaf SPKI is in [pins] (and whose certificate is currently valid). The
+/// trust store is empty, so every certificate is "bad" and [HttpClient.badCertificateCallback] decides. Used by [PinningAdapter]
+/// and by the live-sync WebSocket, so both honour the same pins.
+HttpClient pinnedHttpClient(List<String> pins) {
+  final client = HttpClient(context: SecurityContext(withTrustedRoots: false));
+  client.badCertificateCallback = (X509Certificate cert, String host, int port) {
+    final now = DateTime.now();
+    if (now.isBefore(cert.startValidity) || now.isAfter(cert.endValidity)) return false;
+    try {
+      return pins.contains(spkiSha256(cert.der));
+    } catch (_) {
+      return false;
+    }
+  };
+  return client;
+}
+
 /// Pins connections to hosts under [hostSuffixes] to a known server public key.
 ///
 /// A pinned connection trusts *only* the pinned key: the trust store is empty so
@@ -72,21 +89,7 @@ _Tlv _readTlv(Uint8List d, int offset) {
 class PinningAdapter implements HttpClientAdapter {
   PinningAdapter({required this.pins, required this.hostSuffixes, HttpClientAdapter? fallback})
     : _fallback = fallback ?? IOHttpClientAdapter(),
-      _pinned = IOHttpClientAdapter(
-        createHttpClient: () {
-          final client = HttpClient(context: SecurityContext(withTrustedRoots: false));
-          client.badCertificateCallback = (X509Certificate cert, String host, int port) {
-            final now = DateTime.now();
-            if (now.isBefore(cert.startValidity) || now.isAfter(cert.endValidity)) return false;
-            try {
-              return pins.contains(spkiSha256(cert.der));
-            } catch (_) {
-              return false;
-            }
-          };
-          return client;
-        },
-      );
+      _pinned = IOHttpClientAdapter(createHttpClient: () => pinnedHttpClient(pins));
 
   final List<String> pins;
   final List<String> hostSuffixes;

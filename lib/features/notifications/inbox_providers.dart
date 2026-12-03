@@ -15,4 +15,8 @@ class InboxNotifier extends CursorNotifier<AppNotification, bool> {
 /// The inbox. Key: `true` = unread only.
 final inboxProvider = AsyncNotifierProvider.family<InboxNotifier, CursorList<AppNotification>, bool>(InboxNotifier.new);
 
-final notificationPrefsProvider = FutureProvider<List<NotificationPref>>((ref) => ref.watch(notificationsRepositoryProvider).preferences());
+/// The preference categories with the WhatsApp availability (the settings screen reads this one).
+final notificationSettingsProvider = FutureProvider<NotificationPreferences>((ref) => ref.watch(notificationsRepositoryProvider).preferencesWithWhatsApp());
+
+/// Just the category list (follows [notificationSettingsProvider], so one request serves both).
+final notificationPrefsProvider = FutureProvider<List<NotificationPref>>((ref) async => (await ref.watch(notificationSettingsProvider.future)).categories);

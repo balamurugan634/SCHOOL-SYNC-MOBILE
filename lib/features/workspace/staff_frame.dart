@@ -66,20 +66,23 @@ class SectionCard extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(Gaps.lg, Gaps.sm, Gaps.sm, 0),
           // A Wrap, not a Row: at 200% text size a long action label moves under the title instead of overflowing.
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Padding(padding: const EdgeInsets.only(right: Gaps.sm), child: Semantics(header: true, child: Text(title, style: context.text.titleMedium))),
-              if (trailing != null || action != null)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ?(trailing == null ? null : Flexible(child: trailing!)),
-                    if (action != null) Flexible(child: TextButton(onPressed: onAction, style: TextButton.styleFrom(minimumSize: const Size(48, 44)), child: Text(action!, maxLines: 2, textAlign: TextAlign.center))),
-                  ],
-                ),
-            ],
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Padding(padding: const EdgeInsets.only(right: Gaps.sm), child: Semantics(header: true, child: Text(title, style: context.text.titleMedium?.copyWith(fontWeight: FontWeight.w600)))),
+                if (trailing != null || action != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ?(trailing == null ? null : Flexible(child: trailing!)),
+                      if (action != null) Flexible(child: TextButton(onPressed: onAction, style: TextButton.styleFrom(minimumSize: const Size(48, 44), foregroundColor: context.tokens.brand.ink), child: Text(action!, maxLines: 2, textAlign: TextAlign.center))),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
         Padding(padding: padding, child: child),

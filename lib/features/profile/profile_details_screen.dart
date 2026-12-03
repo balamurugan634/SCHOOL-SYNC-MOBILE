@@ -8,6 +8,7 @@ import '../../data/models/profile_details.dart';
 import '../../data/repositories/profile_repository.dart';
 import '../auth/session.dart';
 import '../security/secure_scope.dart';
+import 'account_widgets.dart';
 
 final profileDetailsProvider = FutureProvider<ProfileDetails>((ref) => ref.watch(profileRepositoryProvider).details());
 
@@ -40,7 +41,7 @@ class _ProfileDetailsScreenState extends ConsumerState<ProfileDetailsScreen> {
   }
 
   Future<void> _editContact(ProfileDetails d) async {
-    final saved = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => _ContactForm(d: d));
+    final saved = await showAppSheet<bool>(context, builder: (_) => _ContactForm(d: d));
     if (saved == true) ref.invalidate(profileDetailsProvider);
   }
 
@@ -49,31 +50,54 @@ class _ProfileDetailsScreenState extends ConsumerState<ProfileDetailsScreen> {
     final v = ref.watch(profileDetailsProvider);
     final me = ref.watch(sessionProvider.select((s) => s.me));
     final readOnly = ref.watch(sessionProvider.select((s) => s.siteInfo?.readOnly ?? false));
+    final t = context.tokens;
     return SecureScope(
       child: Scaffold(
         appBar: AppBar(title: const Text('My details')),
         body: AsyncBody<ProfileDetails>(
           value: v,
           onRetry: () => ref.invalidate(profileDetailsProvider),
+          loading: const SingleChildScrollView(
+            physics: NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 0),
+            child: Column(children: [SkeletonCard(lines: 1, leading: SkeletonLeading.circle, padding: EdgeInsets.all(Gaps.xl)), SizedBox(height: Gaps.md), SkeletonCard(lines: 3)]),
+          ),
           data: (d) => RefreshScroll(
             onRefresh: () async => ref.invalidate(profileDetailsProvider),
             children: [
-              AppCard(
-                child: Row(
-                  children: [
-                    UserAvatar(name: d.displayName, url: d.avatarUrl ?? me?.avatarUrl, size: 64, ringColor: me == null ? null : context.tokens.roleTint(me.experience)),
-                    const SizedBox(width: Gaps.lg),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(d.displayName, style: context.text.titleLarge), Text(d.username.contains('@') ? d.username : '@${d.username}', style: context.text.bodySmall)])),
-                  ],
-                ),
+              ...Staggered.wrap(
+                [
+                  AppCard(
+                    tone: CardTone.tinted,
+                    radius: Radii.xl,
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: t.surface, boxShadow: t.shadowCard),
+                          child: UserAvatar(name: d.displayName, url: d.avatarUrl ?? me?.avatarUrl, size: 70, ringColor: me == null ? null : t.roleTint(me.experience)),
+                        ),
+                        const SizedBox(width: Gaps.lg),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(d.displayName, style: context.text.titleLarge), const SizedBox(height: 2), Text(d.username.contains('@') ? d.username : '@${d.username}', style: context.text.bodySmall)])),
+                      ],
+                    ),
+                  ),
+                  if (!readOnly) Padding(padding: const EdgeInsets.only(top: Gaps.md), child: SecondaryButton(label: _busy ? 'Uploading' : 'Change photo', icon: Icons.photo_camera_outlined, onPressed: _busy ? null : _photo)),
+                  GroupLabel('Contact', trailing: readOnly ? null : TextButton(onPressed: () => _editContact(d), child: const Text('Edit'))),
+                  TileGroup(
+                    children: [
+                      AppListTile(card: false, icon: Icons.phone_outlined, color: t.chart[5], title: d.phone ?? 'Not set', subtitle: 'Phone'),
+                      AppListTile(card: false, icon: Icons.mail_outline_rounded, color: t.chart[2], title: d.email ?? 'Not set', subtitle: 'Email'),
+                      AppListTile(card: false, icon: Icons.home_outlined, color: t.chart[3], title: d.address ?? 'Not set', subtitle: 'Address', titleMaxLines: 3),
+                    ],
+                  ),
+                ],
+                once: 'profile-details',
               ),
-              if (!readOnly) Padding(padding: const EdgeInsets.only(top: Gaps.md), child: SecondaryButton(label: _busy ? 'Uploading' : 'Change photo', icon: Icons.photo_camera_outlined, onPressed: _busy ? null : _photo)),
-              GroupLabel('Contact', trailing: readOnly ? null : TextButton(onPressed: () => _editContact(d), child: const Text('Edit'))),
-              AppCard(child: Column(children: [FactRow('Phone', d.phone ?? 'Not set'), FactRow('Email', d.email ?? 'Not set'), FactRow('Address', d.address ?? 'Not set')])),
               if (d.emergency.any((c) => c.contacts.isNotEmpty)) ...[
                 const GroupLabel('Emergency contacts'),
                 for (final c in d.emergency.where((c) => c.contacts.isNotEmpty)) ...[
-                  if (d.emergency.length > 1) Padding(padding: const EdgeInsets.only(bottom: 6, top: 4), child: Text(c.studentName, style: context.text.labelMedium?.copyWith(color: context.tokens.textSecondary))),
+                  if (d.emergency.length > 1) Padding(padding: const EdgeInsets.only(bottom: 6, top: 4), child: Text(c.studentName, style: context.text.labelMedium?.copyWith(color: t.textSecondary))),
                   RowGroup(children: [for (final e in c.contacts) ListRow(title: e.name, subtitle: [if (e.relationship != null) e.relationship!, e.phone].join('  ·  '), leading: Icons.call_outlined, chevron: false, dense: true)]),
                   const SizedBox(height: Gaps.md),
                 ],

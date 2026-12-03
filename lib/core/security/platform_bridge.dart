@@ -28,14 +28,7 @@ abstract final class PlatformBridge {
   }
 
   static bool _iosJailbreakHints() {
-    const paths = [
-      '/Applications/Cydia.app',
-      '/Library/MobileSubstrate/MobileSubstrate.dylib',
-      '/bin/bash',
-      '/usr/sbin/sshd',
-      '/etc/apt',
-      '/private/var/lib/apt/',
-    ];
+    const paths = ['/Applications/Cydia.app', '/Library/MobileSubstrate/MobileSubstrate.dylib', '/bin/bash', '/usr/sbin/sshd', '/etc/apt', '/private/var/lib/apt/'];
     return paths.any((p) => File(p).existsSync());
   }
 
@@ -67,6 +60,13 @@ abstract final class ScreenPrivacy {
     if (_holders == 0) PlatformBridge.setSecure(false);
   }
 
+  /// True while a sensitive screen holds FLAG_SECURE (the app-switcher thumbnail is then blank, whatever the app draws).
+  static bool get active => _holders > 0;
+
   @visibleForTesting
   static int get holders => _holders;
+
+  /// Tests run in debug mode, where [acquire] does nothing: let them pretend a sensitive screen is open.
+  @visibleForTesting
+  static void debugSetHolders(int n) => _holders = n;
 }

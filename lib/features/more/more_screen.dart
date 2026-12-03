@@ -6,6 +6,7 @@ import '../../core/design/design.dart';
 import '../../data/models/me.dart';
 import '../../router/routes.dart';
 import '../auth/session.dart';
+import '../profile/account_widgets.dart';
 import '../shell/tab_screen.dart';
 
 class _Item {
@@ -41,6 +42,7 @@ List<_Item> _itemsFor(Experience e) => switch (e) {
     _Item(Icons.history_rounded, 'Audit log', 'Who changed what, and when', permissions: ['audit:view']),
   ],
   Experience.student => const [],
+  Experience.driver => const [],
 };
 
 class MoreScreen extends ConsumerWidget {
@@ -51,6 +53,7 @@ class MoreScreen extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     final me = session.me;
     if (me == null) return const SizedBox.shrink();
+    final t = context.tokens;
     final info = session.siteInfo;
     final items = _itemsFor(me.experience).where((i) {
       final siteOk = switch (i.siteFeature) {
@@ -61,94 +64,45 @@ class MoreScreen extends ConsumerWidget {
       return siteOk && (i.permissions.isEmpty || me.canAny(i.permissions));
     }).toList();
 
+    final blocks = <Widget>[
+      AccountSummaryCard(me: me, onTap: () => context.push(Routes.settings)),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(title: 'Account', padding: _headerPad),
+          TileGroup(
+            children: [
+              AppListTile(card: false, icon: Icons.settings_outlined, color: t.chart[0], title: 'Settings and security', subtitle: 'Password, devices, app lock, theme', onTap: () => context.push(Routes.settings)),
+              AppListTile(card: false, icon: Icons.notifications_none_rounded, color: t.chart[1], title: 'Notifications', subtitle: 'Your inbox and push settings', onTap: () => context.push(Routes.notifications)),
+            ],
+          ),
+        ],
+      ),
+      if (items.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionHeader(title: 'Explore', padding: _headerPad),
+            TileGroup(
+              children: [
+                for (final (n, i) in items.indexed) AppListTile(card: false, icon: i.icon, color: t.chart[(n + 2) % t.chart.length], title: i.title, subtitle: i.subtitle, trailing: const StatusChip('Soon')),
+              ],
+            ),
+          ],
+        ),
+    ];
+
     return CustomScrollView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       slivers: [
         const SliverToBoxAdapter(child: PageHeader(title: 'More', subtitle: 'Everything else, plus your account.')),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.md, Gaps.page, Gaps.huge),
-          sliver: SliverList.list(
-            children: [
-              AppCard(
-                onTap: () => context.push(Routes.settings),
-                child: Row(
-                  children: [
-                    UserAvatar(name: me.displayName, url: me.avatarUrl, size: 52, ringColor: context.tokens.roleTint(me.experience)),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(me.displayName, style: context.text.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          const SizedBox(height: 4),
-                          RoleChip(label: me.experience.label, tint: context.tokens.roleTint(me.experience)),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded, color: context.colors.onSurfaceVariant),
-                  ],
-                ),
-              ),
-              const _SectionLabel('Account'),
-              _Group(
-                children: [
-                  _Row(icon: Icons.settings_outlined, title: 'Settings and security', subtitle: 'Password, devices, app lock, theme', onTap: () => context.push(Routes.settings)),
-                  _Row(icon: Icons.notifications_none_rounded, title: 'Notifications', subtitle: 'Your inbox and push settings', onTap: () => context.push(Routes.notifications)),
-                ],
-              ),
-              if (items.isNotEmpty) ...[
-                const _SectionLabel('Explore'),
-                _Group(
-                  children: [for (final i in items) _Row(icon: i.icon, title: i.title, subtitle: i.subtitle, trailing: const StatusChip('Soon'))],
-                ),
-              ],
-            ],
-          ),
+          sliver: SliverList.list(children: Staggered.wrap(blocks, once: 'more')),
         ),
       ],
     );
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, Gaps.xl, 0, Gaps.sm),
-    child: Text(text, style: context.text.labelMedium?.copyWith(color: context.tokens.textSecondary)),
-  );
-}
-
-class _Group extends StatelessWidget {
-  const _Group({required this.children});
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) => AppCard(
-    padding: EdgeInsets.zero,
-    child: Column(
-      children: [
-        for (final (i, w) in children.indexed) ...[if (i > 0) const Divider(indent: 56), w],
-      ],
-    ),
-  );
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.title, required this.subtitle, this.onTap, this.trailing});
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    onTap: onTap,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-    leading: Icon(icon, size: 22, color: context.tokens.textSecondary),
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: trailing ?? (onTap == null ? null : const Icon(Icons.chevron_right_rounded)),
-  );
-}
+const _headerPad = EdgeInsets.fromLTRB(4, Gaps.xl, 4, Gaps.sm);

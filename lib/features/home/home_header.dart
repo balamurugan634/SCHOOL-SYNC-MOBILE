@@ -8,6 +8,7 @@ import '../../core/util/format.dart';
 import '../../data/models/me.dart';
 import '../../data/models/site_info.dart';
 import '../../router/routes.dart';
+import '../chat/chat_entry.dart';
 import '../notifications/notifications_providers.dart';
 import 'child_selector.dart';
 
@@ -45,6 +46,7 @@ class HomeHeader extends ConsumerWidget {
                 SchoolLogo(info: info, size: 32),
                 const SizedBox(width: 10),
                 Expanded(child: Text(info?.name ?? 'SchoolSync', maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleSmall?.copyWith(fontWeight: FontWeight.w600))),
+                const MessagesHeaderButton(),
                 IconButton(
                   tooltip: unread > 0 ? 'Notifications, $unread unread' : 'Notifications',
                   onPressed: () => context.push(Routes.notifications),

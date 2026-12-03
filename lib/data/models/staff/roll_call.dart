@@ -4,6 +4,13 @@ import '../attendance.dart';
 // Staff-side attendance models (roll call, corrections, school overview). Learner-side summaries
 // (`AttendanceSummary`, `AttendanceRecord`, `AttendanceCounts`) live in ../attendance.dart and are reused here.
 
+/// "First half" / "Second half" for the API's `half` value (`first` | `second`); null for anything else (other modes, unknown values).
+String? halfLabel(String? half) => switch (half) {
+  'first' => 'First half',
+  'second' => 'Second half',
+  _ => null,
+};
+
 /// present / absent / late / leave / half-day counts of one roll call or day.
 class StatusCounts {
   const StatusCounts({this.present = 0, this.absent = 0, this.late = 0, this.leave = 0, this.halfDay = 0, this.unmarked = 0});
@@ -77,13 +84,8 @@ class RosterSession {
 
   bool get submitted => status == 'submitted';
 
-  factory RosterSession.fromJson(Json j) => RosterSession(
-    id: jStrOr(j['id']),
-    status: jStrOr(j['status'], 'draft'),
-    takenByName: jStr(j['takenByName']),
-    submittedAt: jDate(j['submittedAt']),
-    editableUntil: jDate(j['editableUntil']),
-  );
+  factory RosterSession.fromJson(Json j) =>
+      RosterSession(id: jStrOr(j['id']), status: jStrOr(j['status'], 'draft'), takenByName: jStr(j['takenByName']), submittedAt: jDate(j['submittedAt']), editableUntil: jDate(j['editableUntil']));
 }
 
 /// `GET /attendance/sections/:id`: the roll-call roster of a section for a date (and period).
@@ -96,6 +98,8 @@ class Roster {
     this.mode = 'daily',
     this.periodId,
     this.periodName,
+    this.half,
+    this.halfName,
     this.subjectName,
     this.isWorkingDay = true,
     this.holiday,
@@ -116,6 +120,12 @@ class Roster {
   final String mode;
   final String? periodId;
   final String? periodName;
+
+  /// `halves` mode: `first` | `second` (null in the other modes).
+  final String? half;
+
+  /// "First half" / "Second half" (null outside `halves` mode).
+  final String? halfName;
   final String? subjectName;
   final bool isWorkingDay;
   final String? holiday;
@@ -123,7 +133,7 @@ class Roster {
   final RosterSession? session;
   final bool canSubmit;
 
-  /// FUTURE_DATE | NOT_A_WORKING_DAY | HOLIDAY | EDIT_WINDOW_CLOSED | NOT_CLASS_TEACHER | NOT_YOUR_PERIOD | NOT_ALLOWED_TO_MARK | PERIOD_REQUIRED
+  /// FUTURE_DATE | NOT_A_WORKING_DAY | HOLIDAY | EDIT_WINDOW_CLOSED | NOT_CLASS_TEACHER | NOT_YOUR_PERIOD | NOT_ALLOWED_TO_MARK | PERIOD_REQUIRED | HALF_REQUIRED
   final String? blockedReason;
   final bool canRequestCorrection;
   final List<String> warnings;
@@ -133,6 +143,12 @@ class Roster {
   String get title => '$gradeName $sectionName'.trim();
   bool get alreadySubmitted => session?.submitted ?? false;
 
+  /// The school marks two halves a day: the "Half day" status does not exist there (a half is present, absent, late or on leave).
+  bool get isHalvesMode => mode == 'halves';
+
+  /// The period or half this roll call is for ("Period 3", "First half"), null for a daily roll call.
+  String? get slotName => halfName ?? periodName;
+
   factory Roster.fromJson(Json j) => Roster(
     sectionId: jStrOr(j['sectionId']),
     sectionName: jStrOr(j['sectionName']),
@@ -141,6 +157,8 @@ class Roster {
     mode: jStrOr(j['mode'], 'daily'),
     periodId: jStr(j['periodId']),
     periodName: jStr(j['periodName']),
+    half: jStr(j['half']),
+    halfName: jStr(j['halfName']) ?? halfLabel(jStr(j['half'])),
     subjectName: jStr(j['subjectName']),
     isWorkingDay: jBool(j['isWorkingDay'], true),
     holiday: jStr(j['holiday']),
@@ -166,13 +184,18 @@ class RollEntry {
 }
 
 class SubmitResult {
-  const SubmitResult({required this.firstSubmission, this.counts = const StatusCounts(), this.total = 0, this.changed = 0, this.notifiedGuardians = 0, this.editableUntil});
+  const SubmitResult({required this.firstSubmission, this.counts = const StatusCounts(), this.total = 0, this.changed = 0, this.notifiedGuardians = 0, this.editableUntil, this.half});
   final bool firstSubmission;
   final StatusCounts counts;
   final int total;
   final int changed;
   final int notifiedGuardians;
   final DateTime? editableUntil;
+
+  /// `halves` mode: the half that was submitted (`first` | `second`), else null.
+  final String? half;
+
+  String? get halfName => halfLabel(half);
 
   factory SubmitResult.fromJson(Json j) => SubmitResult(
     firstSubmission: jBool(j['firstSubmission'], true),
@@ -181,6 +204,7 @@ class SubmitResult {
     changed: jInt(j['changed']),
     notifiedGuardians: jInt(j['notifiedGuardians']),
     editableUntil: jDate(j['editableUntil']),
+    half: jStr(j['half']),
   );
 }
 
@@ -257,21 +281,37 @@ class CorrectionItem {
 
 /// A section (or period slot) a teacher takes attendance for today.
 class AttendanceTodayItem {
-  const AttendanceTodayItem({required this.sectionId, required this.sectionName, this.periodId, this.periodName, this.subjectName, this.strength = 0, this.marked = false, this.counts});
+  const AttendanceTodayItem({required this.sectionId, required this.sectionName, this.periodId, this.periodName, this.half, this.subjectName, this.strength = 0, this.marked = false, this.counts});
   final String sectionId;
   final String sectionName;
   final String? periodId;
+
+  /// A period's name in `period` mode; "First half" / "Second half" in `halves` mode.
   final String? periodName;
+
+  /// `halves` mode: `first` | `second` (two items per section, one per half); null in the other modes.
+  final String? half;
+
   final String? subjectName;
   final int strength;
   final bool marked;
   final StatusCounts? counts;
+
+  /// "First half" / "Second half" when [half] is set.
+  String? get halfName => halfLabel(half);
+
+  /// What the card is called: "Class 6 A" in daily and period mode, "Class 6 A · First half" in halves mode (two cards, one section).
+  String get title => halfName == null ? sectionName : '$sectionName · $halfName';
+
+  /// The period's name, only in `period` mode (in `halves` mode the half is part of [title]).
+  String? get periodLabel => half == null ? periodName : null;
 
   factory AttendanceTodayItem.fromJson(Json j) => AttendanceTodayItem(
     sectionId: jStrOr(j['sectionId']),
     sectionName: jStrOr(j['sectionName']),
     periodId: jStr(j['periodId']),
     periodName: jStr(j['periodName']),
+    half: jStr(j['half']),
     subjectName: jStr(j['subjectName']),
     strength: jInt(j['strength']),
     marked: jBool(j['marked']),
@@ -311,7 +351,13 @@ class SchoolTotals {
 
   factory SchoolTotals.fromJson(Object? v) {
     final j = jsonMap(v);
-    return SchoolTotals(counts: StatusCounts.fromJson(j), activeStudents: jInt(j['activeStudents']), markedStudents: jInt(j['markedStudents']), unmarkedStudents: jInt(j['unmarkedStudents']), percentPresent: jDoubleN(j['percentPresent']));
+    return SchoolTotals(
+      counts: StatusCounts.fromJson(j),
+      activeStudents: jInt(j['activeStudents']),
+      markedStudents: jInt(j['markedStudents']),
+      unmarkedStudents: jInt(j['unmarkedStudents']),
+      percentPresent: jDoubleN(j['percentPresent']),
+    );
   }
 }
 
@@ -325,7 +371,16 @@ class TrendPoint {
 }
 
 class SchoolSectionRow {
-  const SchoolSectionRow({required this.sectionId, required this.name, required this.gradeName, this.classTeacherName, this.strength = 0, this.marked = false, this.percentPresent, this.counts = const StatusCounts()});
+  const SchoolSectionRow({
+    required this.sectionId,
+    required this.name,
+    required this.gradeName,
+    this.classTeacherName,
+    this.strength = 0,
+    this.marked = false,
+    this.percentPresent,
+    this.counts = const StatusCounts(),
+  });
   final String sectionId;
   final String name;
   final String gradeName;
@@ -442,7 +497,15 @@ class SectionDayCount {
 }
 
 class SectionAttendanceSummary {
-  const SectionAttendanceSummary({required this.sectionId, required this.from, required this.to, this.strength = 0, this.totals = const AttendanceCounts(), this.students = const [], this.days = const []});
+  const SectionAttendanceSummary({
+    required this.sectionId,
+    required this.from,
+    required this.to,
+    this.strength = 0,
+    this.totals = const AttendanceCounts(),
+    this.students = const [],
+    this.days = const [],
+  });
   final String sectionId;
   final DateTime from;
   final DateTime to;

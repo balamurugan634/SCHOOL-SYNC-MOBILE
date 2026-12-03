@@ -11,7 +11,8 @@ class EventChildResponse {
   final String? note;
   final DateTime? respondedAt;
 
-  factory EventChildResponse.fromJson(Json j) => EventChildResponse(studentId: jStrOr(j['studentId']), studentName: jStrOr(j['studentName']), response: jStr(j['response']), note: jStr(j['note']), respondedAt: jDate(j['respondedAt']));
+  factory EventChildResponse.fromJson(Json j) =>
+      EventChildResponse(studentId: jStrOr(j['studentId']), studentName: jStrOr(j['studentName']), response: jStr(j['response']), note: jStr(j['note']), respondedAt: jDate(j['respondedAt']));
 }
 
 class SchoolEvent {
@@ -29,6 +30,7 @@ class SchoolEvent {
     this.description,
     this.startTime,
     this.endTime,
+    this.followsWeekday,
     this.location,
     this.consentText,
     this.registrationDeadline,
@@ -40,7 +42,7 @@ class SchoolEvent {
   final String title;
   final String? description;
 
-  /// holiday | event | exam | ptm | sports | other
+  /// holiday | working_day | event | exam | ptm | sports | other (anything else shows as "Other")
   final String kind;
 
   /// draft | published | cancelled
@@ -50,6 +52,9 @@ class SchoolEvent {
   final String? startTime;
   final String? endTime;
   final bool allDay;
+
+  /// Kind `working_day`: the ISO weekday (1 = Monday ... 7 = Sunday) whose timetable that day follows; null = no lessons.
+  final int? followsWeekday;
   final String? location;
   final bool registrationRequired;
   final bool consentRequired;
@@ -64,8 +69,18 @@ class SchoolEvent {
   bool get cancelled => status == 'cancelled';
   bool get needsResponse => (registrationRequired || consentRequired) && responseOpen && children.any((c) => c.response == null);
 
+  /// What a working day runs on: "Follows Monday's timetable" or "No lessons". Null for every other kind (and for a weekday this app does not know).
+  String? get lessonsLabel {
+    if (kind != 'working_day') return null;
+    final d = followsWeekday;
+    if (d == null) return 'No lessons';
+    if (d < 1 || d > 7) return null;
+    return "Follows ${const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][d - 1]}'s timetable";
+  }
+
   String get kindLabel => switch (kind) {
     'holiday' => 'Holiday',
+    'working_day' => 'Working day',
     'event' => 'Event',
     'exam' => 'Exam',
     'ptm' => 'Meeting day',
@@ -86,6 +101,7 @@ class SchoolEvent {
       startTime: jStr(j['startTime']),
       endTime: jStr(j['endTime']),
       allDay: jBool(j['allDay']),
+      followsWeekday: jIntN(j['followsWeekday']),
       location: jStr(j['location']),
       registrationRequired: jBool(j['registrationRequired']),
       consentRequired: jBool(j['consentRequired']),

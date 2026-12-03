@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 
 import 'oklch.dart';
+import 'page_transitions.dart';
 import 'tokens.dart';
 
 /// Inter: interface. Manrope: display, titles and big figures. Weights 400 / 500 / 600 only.
@@ -14,8 +14,8 @@ const String kFontDisplay = 'Manrope';
 const List<FontVariation> kDisplayWeight = [FontVariation('wght', 600)];
 const String kFontFamily = kFontSans;
 
-/// Product default brand (deep teal) for a school without a colour.
-const Color kDefaultBrand = Color(0xFF0E5A63);
+/// Product default brand (deep teal) for a school without a colour. White text on it is 4.7:1, so it is safe as a solid fill.
+const Color kDefaultBrand = Color(0xFF0B7F8C);
 
 /// Parses `#RGB`, `#RRGGBB` or `#AARRGGBB`; falls back to [fallback].
 Color parseHexColor(String? hex, {Color fallback = kDefaultBrand}) {
@@ -35,21 +35,31 @@ double contrastRatio(Color a, Color b) {
 }
 
 const Color _lightSurface = Color(0xFFFFFFFF);
-const Color _darkSurface = Color(0xFF1B1A18);
-const Color _darkInk = Color(0xFF131211);
+const Color _darkSurface = Color(0xFF171E21);
+const Color _darkInk = Color(0xFF0F1517);
 
-/// The school's colour, normalised so any choice looks dignified (design.md section 2.2):
-/// OKLCH chroma <= 0.14, lightness 0.36-0.50 (dark mode 0.62-0.72), white (dark mode: near-black)
-/// text on it >= 4.5:1.
+/// The school's colour, normalised so any choice looks dignified (design.md section 2.2, mobile refresh):
+/// OKLCH chroma <= 0.14, lightness 0.36-0.55 (dark mode 0.62-0.72), white (dark mode: near-black)
+/// text on it >= 4.5:1. [bright] and [gradientStart] are brighter variants of the same hue for gradients, rings and accents.
 class BrandColors {
-  const BrandColors({required this.solid, required this.onSolid, required this.hover, required this.press, required this.soft, required this.ink, required this.ring});
+  const BrandColors({
+    required this.solid,
+    required this.onSolid,
+    required this.hover,
+    required this.press,
+    required this.soft,
+    required this.ink,
+    required this.ring,
+    required this.bright,
+    required this.gradientStart,
+  });
 
   final Color solid;
   final Color onSolid;
   final Color hover;
   final Color press;
 
-  /// 8 % over the surface (14 % in dark): selected rows, active nav.
+  /// 10 % over the surface (16 % in dark): tinted icon tiles, selected rows, active nav pill.
   final Color soft;
 
   /// Text on [soft], >= 4.5:1.
@@ -57,6 +67,17 @@ class BrandColors {
 
   /// Focus ring, 35 % alpha.
   final Color ring;
+
+  /// A friendlier, brighter step of the same hue (about +0.09 lightness). Decorative only: gradients, ring strokes, chart-like
+  /// accents, tinted shapes. Text on it is NOT guaranteed AA; use [solid] for fills that carry text.
+  final Color bright;
+
+  /// The lightest colour between [solid] and [bright] that still holds >= 4.5:1 with [onSolid]. Use it as the start of a
+  /// gradient that ends in [solid] (hero cards, primary buttons) so text on any part of the gradient stays AA.
+  final Color gradientStart;
+
+  /// The brand gradient for fills that carry [onSolid] text.
+  LinearGradient get gradient => LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [gradientStart, solid]);
 
   /// Alias used by older call sites.
   Color get tint => soft;
@@ -68,7 +89,7 @@ class BrandColors {
     final surface = dark ? _darkSurface : _lightSurface;
     final onSolid = dark ? _darkInk : Colors.white;
     final c = math.min(o.c, 0.14);
-    var l = o.l.clamp(dark ? .62 : .36, dark ? .72 : .50).toDouble();
+    var l = o.l.clamp(dark ? .62 : .36, dark ? .72 : .55).toDouble();
     Color at(double lightness, [double? chroma]) => Oklch(lightness.clamp(0.0, 1.0), chroma ?? c, o.h).toColor();
 
     var solid = at(l);
@@ -77,7 +98,7 @@ class BrandColors {
       l += dark ? .01 : -.01;
       solid = at(l);
     }
-    final soft = Color.alphaBlend(solid.withValues(alpha: dark ? .14 : .08), surface);
+    final soft = Color.alphaBlend(solid.withValues(alpha: dark ? .16 : .10), surface);
     var ink = solid;
     var il = l;
     guard = 0;
@@ -85,7 +106,19 @@ class BrandColors {
       il += dark ? .01 : -.01;
       ink = at(il);
     }
+    final bright = at(math.min(l + .09, dark ? .80 : .72), math.min(c * 1.1, .15));
+    var gradientStart = solid;
+    for (var step = 10; step >= 1; step--) {
+      final t = step / 10;
+      final candidate = Color.lerp(solid, bright, t)!;
+      if (contrastRatio(onSolid, candidate) >= 4.5) {
+        gradientStart = candidate;
+        break;
+      }
+    }
     return BrandColors(
+      bright: bright,
+      gradientStart: gradientStart,
       solid: solid,
       onSolid: onSolid,
       hover: at(dark ? math.min(l * 1.06, .95) : l * .94),
@@ -126,6 +159,16 @@ class SchoolSyncTheme extends ThemeExtension<SchoolSyncTheme> {
     required this.roleStudent,
     required this.roleParent,
     required this.roleTeacher,
+    required this.accentBright,
+    required this.onAccent,
+    required this.successBright,
+    required this.warningBright,
+    required this.dangerBright,
+    required this.infoBlue,
+    required this.infoBlueTint,
+    required this.infoBright,
+    required this.skeletonBase,
+    required this.skeletonHighlight,
     required this.chart,
     required this.sequential,
     required this.divergingNegative,
@@ -143,6 +186,14 @@ class SchoolSyncTheme extends ThemeExtension<SchoolSyncTheme> {
   final Color accent, accentInk, accentSoft;
   final Color roleStudent, roleParent, roleTeacher;
 
+  /// Mobile refresh additions. `*Bright` are friendlier, decorative steps (dots, bars, rings, gradients, soft tiles) of the
+  /// semantic colours: never use them for text. [onAccent] is the text colour on an [accent] fill (4.7:1).
+  /// [infoBlue] / [infoBlueTint] are an informational blue pair for text and icons; [infoBright] is its decorative step.
+  final Color accentBright, onAccent, successBright, warningBright, dangerBright, infoBlue, infoBlueTint, infoBright;
+
+  /// Shimmer base and highlight for skeleton bones.
+  final Color skeletonBase, skeletonHighlight;
+
   /// `--chart-1..6`: categorical, fixed order, never cycled.
   final List<Color> chart;
 
@@ -152,7 +203,7 @@ class SchoolSyncTheme extends ThemeExtension<SchoolSyncTheme> {
   final BrandColors brand;
 
   /// The product teal for the SchoolSync mark itself (never re-themed per school).
-  Color get brandDefault => dark ? const Color(0xFF5AA5AE) : kDefaultBrand;
+  Color get brandDefault => dark ? const Color(0xFF4DB6BF) : kDefaultBrand;
 
   Color get info => brand.ink;
   Color get infoTint => brand.soft;
@@ -162,19 +213,19 @@ class SchoolSyncTheme extends ThemeExtension<SchoolSyncTheme> {
     return dark
         ? SchoolSyncTheme(
             dark: true,
-            bg: const Color(0xFF131211),
-            surface: const Color(0xFF1B1A18),
-            surfaceRaised: const Color(0xFF222120),
-            subtle: const Color(0xFF1F1E1C),
-            sunken: const Color(0xFF161513),
-            border: const Color(0xFF2E2C29),
-            borderStrong: const Color(0xFF403D39),
-            text: const Color(0xFFEDEAE4),
-            textSecondary: const Color(0xFFB8B2A7),
-            textTertiary: const Color(0xFF8F897E),
-            inkDisabled: const Color(0xFF5F5A52),
+            bg: const Color(0xFF0F1517),
+            surface: const Color(0xFF171E21),
+            surfaceRaised: const Color(0xFF1D2629),
+            subtle: const Color(0xFF141B1E),
+            sunken: const Color(0xFF0C1113),
+            border: const Color(0xFF263034),
+            borderStrong: const Color(0xFF35424A),
+            text: const Color(0xFFE8EEF0),
+            textSecondary: const Color(0xFFB2BEC3),
+            textTertiary: const Color(0xFF8A979D),
+            inkDisabled: const Color(0xFF56636A),
             success: const Color(0xFF5CC48E),
-            successTint: const Color(0xFF12261C),
+            successTint: const Color(0xFF10261D),
             warning: const Color(0xFFE5B34D),
             warningTint: const Color(0xFF2B2110),
             danger: const Color(0xFFF2879A),
@@ -185,42 +236,62 @@ class SchoolSyncTheme extends ThemeExtension<SchoolSyncTheme> {
             roleStudent: const Color(0xFFFF7F5A),
             roleParent: const Color(0xFFD27A98),
             roleTeacher: const Color(0xFF7C9BE0),
+            accentBright: const Color(0xFFFF8F6D),
+            onAccent: _darkInk,
+            successBright: const Color(0xFF3FB67E),
+            warningBright: const Color(0xFFF0B429),
+            dangerBright: const Color(0xFFE8606F),
+            infoBlue: const Color(0xFF6FB1E8),
+            infoBlueTint: const Color(0xFF112433),
+            infoBright: const Color(0xFF4C9BDA),
+            skeletonBase: const Color(0xFF212B2F),
+            skeletonHighlight: const Color(0xFF2C383D),
             chart: const [Color(0xFF00909B), Color(0xFFD0583F), Color(0xFF5C80D6), Color(0xFFC77B2C), Color(0xFF8B7BDB), Color(0xFF5F9E52)],
             sequential: _seq.reversed.toList(),
             divergingNegative: const Color(0xFFD0583F),
-            divergingNeutral: const Color(0xFF2E2C29),
+            divergingNeutral: const Color(0xFF263034),
             divergingPositive: const Color(0xFF00909B),
             brand: brand,
           )
         : SchoolSyncTheme(
             dark: false,
-            bg: const Color(0xFFFAF8F5),
+            bg: const Color(0xFFF7F8F8),
             surface: const Color(0xFFFFFFFF),
             surfaceRaised: const Color(0xFFFFFFFF),
-            subtle: const Color(0xFFF4F1EC),
-            sunken: const Color(0xFFEEEAE3),
-            border: const Color(0xFFE7E2D9),
-            borderStrong: const Color(0xFFD3CCC0),
-            text: const Color(0xFF1C1A17),
-            textSecondary: const Color(0xFF4F4A42),
-            textTertiary: const Color(0xFF6F695F),
-            inkDisabled: const Color(0xFFA39C90),
-            success: const Color(0xFF2A7448),
-            successTint: const Color(0xFFE6F3EA),
-            warning: const Color(0xFF9A6200),
-            warningTint: const Color(0xFFFBF0D9),
-            danger: const Color(0xFFB3203E),
+            subtle: const Color(0xFFF1F4F4),
+            sunken: const Color(0xFFE8EEEF),
+            border: const Color(0xFFE8ECED),
+            borderStrong: const Color(0xFFD2DADD),
+            text: const Color(0xFF182B32),
+            textSecondary: const Color(0xFF4C5B62),
+            textTertiary: const Color(0xFF5F6D74),
+            inkDisabled: const Color(0xFFA5AFB3),
+            success: const Color(0xFF157A4F),
+            successTint: const Color(0xFFE4F5EC),
+            warning: const Color(0xFF8F5A00),
+            warningTint: const Color(0xFFFFF3D6),
+            danger: const Color(0xFFC4283F),
             dangerTint: const Color(0xFFFBE8EC),
             accent: const Color(0xFFD1411B),
             accentInk: const Color(0xFFA93310),
-            accentSoft: const Color(0xFFFCE7DD),
+            accentSoft: const Color(0xFFFFF0EB),
             roleStudent: const Color(0xFFD1411B),
             roleParent: const Color(0xFFB04A6F),
             roleTeacher: const Color(0xFF3F63B5),
+            accentBright: const Color(0xFFF06449),
+            onAccent: Colors.white,
+            successBright: const Color(0xFF19875A),
+            warningBright: const Color(0xFFE5A00D),
+            dangerBright: const Color(0xFFDC4C4C),
+            infoBlue: const Color(0xFF2467A3),
+            infoBlueTint: const Color(0xFFE6F1FA),
+            infoBright: const Color(0xFF3985C6),
+            skeletonBase: const Color(0xFFE6ECED),
+            skeletonHighlight: const Color(0xFFF5F8F8),
             chart: const [Color(0xFF00909B), Color(0xFFB8472F), Color(0xFF3F63B5), Color(0xFFC9731A), Color(0xFF6C5BB0), Color(0xFF4F8A45)],
             sequential: _seq,
             divergingNegative: const Color(0xFFB8472F),
-            divergingNeutral: const Color(0xFFE7E2D9),
+            divergingNeutral: const Color(0xFFE3E9EA),
             divergingPositive: const Color(0xFF00909B),
             brand: brand,
           );
@@ -253,7 +324,15 @@ class StatusPalette {
   final Color bg;
 }
 
+/// Soft shadow recipes bound to the theme (none in dark mode). Use as `BoxDecoration(boxShadow: t.shadowCard)`.
+extension ElevationX on SchoolSyncTheme {
+  List<BoxShadow> get shadowCard => Elevations.card(dark);
+  List<BoxShadow> get shadowRaised => Elevations.raised(dark);
+  List<BoxShadow> get shadowFloating => Elevations.floating(dark);
+}
+
 extension StatusX on SchoolSyncTheme {
+  StatusPalette get infoPalette => StatusPalette(infoBlue, infoBlueTint);
   StatusPalette get successPalette => StatusPalette(success, successTint);
   StatusPalette get warningPalette => StatusPalette(warning, warningTint);
   StatusPalette get dangerPalette => StatusPalette(danger, dangerTint);
@@ -274,14 +353,28 @@ TextStyle figureStyle(BuildContext context, {double size = 32, Color? color}) =>
   fontFeatures: const [FontFeature.tabularFigures()],
 );
 
+/// The type scale of the mobile refresh (Manrope for headings and titles, Inter for body and UI):
+///
+/// | Style | TextTheme slot | Family | Size / line | Weight |
+/// |---|---|---|---|---|
+/// | H1 | headlineLarge | Manrope | 28 / 36 | 600 |
+/// | H2 | headlineMedium | Manrope | 24 / 32 | 600 |
+/// | H3 | headlineSmall, titleLarge | Manrope | 20 / 28 | 600 |
+/// | H4 | titleMedium | Manrope | 17 / 24 | 500 |
+/// | Body | bodyMedium (bodyLarge is 16 / 24) | Inter | 15 / 22 | 400 |
+/// | Small | bodySmall (secondary colour) | Inter | 13 / 20 | 400 |
+/// | Caption | labelSmall | Inter | 12 / 16 | 500 |
+///
+/// Also: titleSmall (Inter 15 / 22, 500), labelLarge (buttons, 15 / 20, 500), labelMedium (13 / 18, 500).
 TextTheme _textTheme(SchoolSyncTheme t) {
-  TextStyle sans(double size, double height, FontWeight w, {Color? color}) => TextStyle(fontFamily: kFontSans, fontSize: size, height: height / size, fontWeight: w, color: color ?? t.text, letterSpacing: 0);
-  TextStyle serif(double size, double height) => TextStyle(
+  TextStyle sans(double size, double height, FontWeight w, {Color? color}) =>
+      TextStyle(fontFamily: kFontSans, fontSize: size, height: height / size, fontWeight: w, color: color ?? t.text, letterSpacing: 0);
+  TextStyle serif(double size, double height, {double wght = 600}) => TextStyle(
     fontFamily: kFontDisplay,
-    fontVariations: kDisplayWeight,
+    fontVariations: [FontVariation('wght', wght)],
     fontSize: size,
     height: height / size,
-    fontWeight: FontWeight.w600,
+    fontWeight: wght >= 600 ? FontWeight.w600 : FontWeight.w500,
     color: t.text,
     letterSpacing: size >= 24 ? -0.02 * size : 0,
   );
@@ -289,22 +382,33 @@ TextTheme _textTheme(SchoolSyncTheme t) {
     displayLarge: serif(40, 44),
     displayMedium: serif(36, 42),
     displaySmall: serif(32, 38),
-    headlineLarge: serif(28, 34),
-    headlineMedium: serif(24, 30),
-    headlineSmall: serif(20, 26),
-    titleLarge: serif(20, 26),
-    titleMedium: sans(16, 24, FontWeight.w600),
+    headlineLarge: serif(28, 36),
+    headlineMedium: serif(24, 32),
+    headlineSmall: serif(20, 28),
+    titleLarge: serif(20, 28),
+    titleMedium: serif(17, 24, wght: 500),
     titleSmall: sans(15, 22, FontWeight.w500),
     bodyLarge: sans(16, 24, FontWeight.w400),
     bodyMedium: sans(15, 22, FontWeight.w400),
-    bodySmall: sans(13, 18, FontWeight.w400, color: t.textSecondary),
+    bodySmall: sans(13, 20, FontWeight.w400, color: t.textSecondary),
     labelLarge: sans(15, 20, FontWeight.w500),
-    labelMedium: sans(13, 16, FontWeight.w500),
+    labelMedium: sans(13, 18, FontWeight.w500),
     labelSmall: sans(12, 16, FontWeight.w500),
   );
 }
 
-/// Page transition: 220 ms Material "fade through" (design.md section 9).
+/// The refresh's names for the type scale, so screens read like the design guide: `context.text.h1`.
+extension AppTextScale on TextTheme {
+  TextStyle get h1 => headlineLarge!;
+  TextStyle get h2 => headlineMedium!;
+  TextStyle get h3 => headlineSmall!;
+  TextStyle get h4 => titleMedium!;
+  TextStyle get body => bodyMedium!;
+  TextStyle get small => bodySmall!;
+  TextStyle get caption => labelSmall!;
+}
+
+/// Older page transition (Material "fade through"). The app theme now uses [AppPageTransitionsBuilder] (shared axis for pushes).
 class FadeThroughBuilder extends PageTransitionsBuilder {
   const FadeThroughBuilder();
 
@@ -312,13 +416,11 @@ class FadeThroughBuilder extends PageTransitionsBuilder {
   Duration get transitionDuration => Motion.page;
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 180);
+  Duration get reverseTransitionDuration => Motion.pageReverse;
 
   @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
-    return FadeThroughTransition(animation: animation, secondaryAnimation: secondaryAnimation, fillColor: context.tokens.bg, child: child);
-  }
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) =>
+      buildPageMotion(context, PageMotion.fadeThrough, animation, secondaryAnimation, child);
 }
 
 ColorScheme buildColorScheme(Color school, Brightness brightness) {
@@ -354,8 +456,8 @@ ColorScheme buildColorScheme(Color school, Brightness brightness) {
     surfaceContainerHighest: t.subtle,
     outline: t.borderStrong,
     outlineVariant: t.border,
-    shadow: const Color(0xFF1C1A17),
-    scrim: const Color(0xFF1C1A17),
+    shadow: const Color(0xFF182B32),
+    scrim: const Color(0xFF182B32),
     inverseSurface: t.text,
     onInverseSurface: t.surface,
     inversePrimary: b.solid,
@@ -368,8 +470,11 @@ ThemeData buildTheme(Color school, Brightness brightness) {
   final t = SchoolSyncTheme.of(brightness, b);
   final scheme = buildColorScheme(school, brightness);
   final text = _textTheme(t);
-  OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(borderRadius: Radii.field, borderSide: BorderSide(color: c, width: w));
-  const scrim = Color(0x661C1A17); // rgba(28,26,23,.40)
+  OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+    borderRadius: Radii.field,
+    borderSide: BorderSide(color: c, width: w),
+  );
+  const scrim = Color(0x66182B32);
 
   return ThemeData(
     useMaterial3: true,
@@ -384,9 +489,8 @@ ThemeData buildTheme(Color school, Brightness brightness) {
     splashColor: b.solid.withValues(alpha: .08),
     highlightColor: b.solid.withValues(alpha: .05),
     extensions: [t],
-    pageTransitionsTheme: const PageTransitionsTheme(
-      builders: {TargetPlatform.android: FadeThroughBuilder(), TargetPlatform.iOS: FadeThroughBuilder()},
-    ),
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {TargetPlatform.android: AppPageTransitionsBuilder(), TargetPlatform.iOS: AppPageTransitionsBuilder()}),
+    // Mobile refresh app bar: page background, no hairline, Manrope title, rounded-corner icon buttons.
     appBarTheme: AppBarTheme(
       backgroundColor: t.bg,
       foregroundColor: t.text,
@@ -395,23 +499,28 @@ ThemeData buildTheme(Color school, Brightness brightness) {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      toolbarHeight: 56,
+      toolbarHeight: 60,
+      titleSpacing: 0,
       titleTextStyle: text.titleLarge,
-      iconTheme: IconThemeData(color: t.textSecondary, size: 22),
-      shape: Border(bottom: BorderSide(color: t.border)),
+      iconTheme: IconThemeData(color: t.text, size: 24),
+      actionsIconTheme: IconThemeData(color: t.text, size: 24),
     ),
     cardTheme: CardThemeData(
       color: t.surface,
       elevation: 0,
       margin: EdgeInsets.zero,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: Radii.card, side: BorderSide(color: t.border)),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: Radii.card,
+        side: BorderSide(color: t.border),
+      ),
     ),
     dividerTheme: DividerThemeData(color: t.border, space: 1, thickness: 1),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: t.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       border: border(t.borderStrong),
       enabledBorder: border(t.borderStrong),
       disabledBorder: border(t.border),
@@ -428,9 +537,9 @@ ThemeData buildTheme(Color school, Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
+        minimumSize: const WidgetStatePropertyAll(Size.fromHeight(52)),
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: Radii.field)),
-        textStyle: WidgetStatePropertyAll(text.labelLarge),
+        textStyle: WidgetStatePropertyAll(text.labelLarge?.copyWith(fontWeight: FontWeight.w600)),
         elevation: const WidgetStatePropertyAll(0),
         shadowColor: const WidgetStatePropertyAll(Colors.transparent),
         backgroundColor: WidgetStateProperty.resolveWith((s) {
@@ -445,12 +554,12 @@ ThemeData buildTheme(Color school, Brightness brightness) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(48),
+        minimumSize: const Size.fromHeight(52),
         shape: RoundedRectangleBorder(borderRadius: Radii.field),
         side: BorderSide(color: t.borderStrong),
         foregroundColor: t.text,
         backgroundColor: t.surface,
-        textStyle: text.labelLarge,
+        textStyle: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -469,7 +578,7 @@ ThemeData buildTheme(Color school, Brightness brightness) {
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       indicatorColor: b.soft,
-      indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.lg)),
+      indicatorShape: const StadiumBorder(),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => text.labelSmall?.copyWith(color: s.contains(WidgetState.selected) ? b.ink : t.textSecondary, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500),
       ),
@@ -488,14 +597,17 @@ ThemeData buildTheme(Color school, Brightness brightness) {
       modalBackgroundColor: t.surfaceRaised,
       modalBarrierColor: scrim,
       shape: RoundedRectangleBorder(borderRadius: Radii.sheet),
+      clipBehavior: Clip.antiAlias,
+      constraints: const BoxConstraints(maxWidth: 640),
       showDragHandle: true,
       dragHandleColor: t.borderStrong,
+      dragHandleSize: const Size(40, 4),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: t.surfaceRaised,
       surfaceTintColor: Colors.transparent,
-      elevation: 8,
-      shadowColor: const Color(0x241C1A17),
+      elevation: 12,
+      shadowColor: const Color(0x33182B32),
       barrierColor: scrim,
       shape: RoundedRectangleBorder(borderRadius: Radii.dialog),
       titleTextStyle: text.headlineSmall,
@@ -523,7 +635,30 @@ ThemeData buildTheme(Color school, Brightness brightness) {
         textStyle: WidgetStateProperty.all(text.labelMedium),
       ),
     ),
-    chipTheme: ChipThemeData(shape: RoundedRectangleBorder(borderRadius: Radii.badge), side: BorderSide(color: t.border), labelStyle: text.labelSmall),
-    progressIndicatorTheme: ProgressIndicatorThemeData(color: b.solid, circularTrackColor: Colors.transparent, linearTrackColor: t.sunken),
+    chipTheme: ChipThemeData(
+      shape: const StadiumBorder(),
+      side: BorderSide(color: t.border),
+      backgroundColor: t.subtle,
+      selectedColor: b.solid,
+      checkmarkColor: b.onSolid,
+      labelStyle: text.labelMedium?.copyWith(color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? b.onSolid : t.textSecondary)),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: b.solid,
+      foregroundColor: b.onSolid,
+      elevation: 3,
+      highlightElevation: 6,
+      focusElevation: 4,
+      hoverElevation: 4,
+      shape: const StadiumBorder(),
+      extendedTextStyle: text.labelLarge,
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: b.solid,
+      circularTrackColor: Colors.transparent,
+      linearTrackColor: t.sunken,
+      refreshBackgroundColor: t.surface,
+      strokeCap: StrokeCap.round,
+    ),
   );
 }

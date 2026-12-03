@@ -9,9 +9,11 @@ import '../../data/models/meetings.dart';
 import '../../data/repositories/meetings_repository.dart';
 import '../dashboard/dashboard_providers.dart';
 import '../home/child_selector.dart';
+import '../learner/learner_access.dart';
+import '../learner/learner_context.dart';
 import 'meetings_providers.dart';
 
-/// Ask a teacher of the selected child for a meeting.
+/// Ask a teacher of the child (the student themselves, or a parent's selected child) for a meeting.
 class MeetingRequestScreen extends ConsumerStatefulWidget {
   const MeetingRequestScreen({super.key});
 
@@ -58,6 +60,7 @@ class _MeetingRequestScreenState extends ConsumerState<MeetingRequestScreen> {
       await ref.read(meetingsRepositoryProvider).request(studentId: studentId, staffId: _staffId!, topic: _topic.text, proposedAt: _when);
       ref.invalidate(meetingsProvider);
       ref.invalidate(parentDashboardProvider);
+      ref.invalidate(studentDashboardProvider);
       if (mounted) {
         context.pop();
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request sent. You will be notified when the teacher answers.')));
@@ -74,30 +77,41 @@ class _MeetingRequestScreenState extends ConsumerState<MeetingRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final child = ref.watch(selectedChildProvider);
+    final studentId = ref.watch(learnerStudentIdProvider);
+    final isParent = ref.watch(isParentProvider);
+    final allowed = ref.watch(canUseMeetingsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Request a meeting')),
-      body: child == null
-          ? const EmptyState(illo: Illo.firstUse, title: 'No child selected')
+      body: !allowed
+          ? const EmptyState(illo: Illo.firstUse, title: 'Meetings are not available', message: 'Your account cannot request meetings. Ask the school office if you think this is a mistake.')
+          : studentId == null
+          ? EmptyState(illo: Illo.firstUse, title: isParent ? 'No child selected' : 'No student record', message: isParent ? null : 'Your login is not linked to a student record yet. Ask the school office.')
           : ListView(
               padding: const EdgeInsets.all(Gaps.page),
               children: [
-                const ChildSelector(),
-                const SizedBox(height: Gaps.lg),
+                if (isParent) ...[const ChildSelector(), const SizedBox(height: Gaps.lg)],
                 Text('Which teacher?', style: context.text.titleMedium),
                 const SizedBox(height: Gaps.sm),
-                ref.watch(meetingTeachersProvider(child.studentId)).when(
+                ref.watch(meetingTeachersProvider(studentId)).when(
                   loading: () => const SkeletonList(count: 3, padding: EdgeInsets.zero),
-                  error: (e, _) => ErrorState(error: e, compact: true, onRetry: () => ref.invalidate(meetingTeachersProvider(child.studentId))),
-                  data: (teachers) => RowGroup(
+                  error: (e, _) => ErrorState(error: e, compact: true, onRetry: () => ref.invalidate(meetingTeachersProvider(studentId))),
+                  data: (teachers) => Column(
                     children: [
                       for (final MeetingTeacher t in teachers)
-                        ListRow(
-                          title: t.name,
-                          subtitle: [if (t.isClassTeacher) 'Class teacher', if (t.subjects.isNotEmpty) t.subjects.join(', ')].join('  ·  '),
-                          leading: _staffId == t.staffId ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
-                          chevron: false,
-                          onTap: () => setState(() => _staffId = t.staffId),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: Gaps.sm),
+                          child: AppListTile(
+                            leading: UserAvatar(name: t.name, size: 44),
+                            title: t.name,
+                            subtitle: [if (t.isClassTeacher) 'Class teacher', if (t.subjects.isNotEmpty) t.subjects.join(', ')].join('  ·  '),
+                            selected: _staffId == t.staffId,
+                            trailing: AnimatedSwitcher(
+                              duration: Motion.fast,
+                              transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                              child: Icon(_staffId == t.staffId ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, key: ValueKey(_staffId == t.staffId), color: _staffId == t.staffId ? context.tokens.brand.solid : context.tokens.textTertiary),
+                            ),
+                            onTap: () => setState(() => _staffId = t.staffId),
+                          ),
                         ),
                     ],
                   ),
@@ -111,7 +125,7 @@ class _MeetingRequestScreenState extends ConsumerState<MeetingRequestScreen> {
                 ]),
                 if (_error != null) ...[const SizedBox(height: Gaps.md), InfoBanner(tone: BannerTone.danger, message: _error!)],
                 const SizedBox(height: Gaps.xl),
-                PrimaryButton(label: 'Send request', loading: _saving, onPressed: () => _send(child.studentId)),
+                PrimaryButton(label: 'Send request', loading: _saving, onPressed: () => _send(studentId)),
               ],
             ),
     );

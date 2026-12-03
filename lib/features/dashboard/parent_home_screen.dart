@@ -4,15 +4,18 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/design/design.dart';
 import '../../core/util/format.dart';
-import '../../data/models/learner_dashboard.dart';
-import '../../data/models/meetings.dart';
 import '../../router/routes_shared.dart';
+import '../auth/session.dart';
 import '../home/child_selector.dart';
+import '../learner/learner_access.dart';
 import 'dashboard_providers.dart';
 import 'dashboard_widgets.dart';
+import 'family_cards.dart';
 import 'home_frame.dart';
+import 'student_home_widgets.dart';
 
-/// Parent Home: every child at a glance, then the selected child's day, fees, meetings and notices.
+/// Parent Home: the child switcher up top, then the selected child's day (hero, quick actions, today's numbers, schedule, homework),
+/// fees, meetings and notices. Switching child fades the whole body to the new child's data (a skeleton while it loads).
 class ParentHomeScreen extends ConsumerWidget {
   const ParentHomeScreen({super.key});
 
@@ -28,28 +31,119 @@ class ParentHomeScreen extends ConsumerWidget {
     }
 
     if (child == null) {
-      return const HomeFrame(onRefresh: _noop, children: [AppCard(child: EmptyState(illo: Illo.firstUse, title: 'No children linked yet', message: 'The school links each child to your account after verifying you are the parent or guardian. Ask the school office if this looks wrong.', compact: true))]);
+      return const HomeFrame(
+        onRefresh: _noop,
+        playOnceKey: 'parent-home',
+        children: [
+          AppCard(
+            child: EmptyState(
+              illo: Illo.firstUse,
+              title: 'No children linked yet',
+              message: 'The school links each child to your account after verifying you are the parent or guardian. Ask the school office if this looks wrong.',
+              compact: true,
+            ),
+          ),
+        ],
+      );
     }
-    if (!v.hasValue) {
-      return v.hasError ? ErrorState(error: v.error!, onRetry: () => ref.invalidate(parentDashboardProvider)) : const HomeFrame(onRefresh: _noop, children: [SkeletonList(count: 4, padding: EdgeInsets.zero)]);
+    // The data on hand may be the previous child's (the provider keeps it while the new child loads): never show it under the new name.
+    final held = v.hasValue ? (v.requireValue.selectedStudentId ?? v.requireValue.child?.student.id) : null;
+    final stale = v.hasValue && held != null && held != child.studentId;
+    if (!v.hasValue || stale) {
+      if (v.hasError && !v.isLoading) {
+        return Scaffold(
+          body: ErrorState(error: v.error!, onRetry: () => ref.invalidate(parentDashboardProvider)),
+        );
+      }
+      return HomeFrame(
+        onRefresh: _noop,
+        loading: true,
+        playOnceKey: 'parent-home',
+        contentKey: 'child:${child.studentId}',
+        overview: v.hasValue ? v.requireValue.children : const [],
+        children: const [],
+      );
     }
     final d = v.requireValue;
     final day = d.child;
+    final t = context.tokens;
+    final info = ref.watch(sessionProvider.select((s) => s.siteInfo));
+    final me = ref.watch(sessionProvider.select((s) => s.me));
+    final feesOn = d.fees != null || ((info?.features.fees ?? true) && (me?.canAny(const ['fees:view', 'payments:view']) ?? false));
+    void go(String path) => context.push(path);
+    final actions = [
+      QuickAction(icon: Icons.fact_check_rounded, label: 'Attendance', color: t.chart[5], onTap: () => go(SharedRoutes.attendance)),
+      QuickAction(icon: Icons.edit_note_rounded, label: 'Homework', color: t.chart[2], badge: day?.homework.pendingCount ?? 0, onTap: () => go(SharedRoutes.homework)),
+      if (feesOn) QuickAction(icon: Icons.account_balance_wallet_rounded, label: 'Fees', color: t.roleParent, onTap: () => go(SharedRoutes.fees)),
+      QuickAction(icon: Icons.workspace_premium_rounded, label: 'Results', color: t.chart[4], onTap: () => go(SharedRoutes.results)),
+      QuickAction(icon: Icons.schedule_rounded, label: 'Timetable', color: t.brand.solid, onTap: () => go(SharedRoutes.timetable)),
+      QuickAction(icon: Icons.event_busy_rounded, label: 'Apply leave', color: t.accent, onTap: () => go(SharedRoutes.leaveNew)),
+      QuickAction(icon: Icons.celebration_rounded, label: 'Events', color: t.chart[3], onTap: () => go(SharedRoutes.events)),
+      if (info?.features.transport ?? true) QuickAction(icon: Icons.directions_bus_rounded, label: 'School bus', color: t.chart[0], onTap: () => go(SharedRoutes.transport)),
+    ];
+    final fees = d.fees;
+    final tt = day?.timetable;
+    final hasDay = tt != null && tt.isWorkingDay && tt.entries.isNotEmpty;
     return HomeFrame(
       onRefresh: refresh,
       staleSince: d.fromCache ? d.fetchedAt : null,
       error: v.hasError ? v.error : null,
+      playOnceKey: 'parent-home',
+      contentKey: 'child:${child.studentId}',
+      overview: d.children,
+      fullWidth: day != null ? 3 : 1,
       children: [
-        if (d.children.length > 1) _ChildrenCard(children: d.children, selected: child.studentId),
-        if (day != null) ...[
-          TodayCard(day: day.timetable),
-          AttendanceCard(summary: day.attendance, today: day.attendanceToday),
-          HomeworkDashCard(snapshot: day.homework),
-        ],
-        if (d.fees != null) _FeesCard(fees: d.fees!),
+        if (day != null) UpNextCard(day: day.timetable, pendingHomework: day.homework.pendingCount, exams: day.upcomingExams, who: child.firstName, playOnceKey: 'parent-home-hero'),
+        QuickActionsGrid(actions: actions),
+        if (day != null)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionHeader(
+                title: 'Today’s overview',
+                padding: EdgeInsets.only(bottom: Gaps.xs),
+              ),
+              StatRow(
+                children: [
+                  AttendanceRingTile(summary: day.attendance, today: day.attendanceToday, onTap: () => go(SharedRoutes.attendance)),
+                  StatTile(
+                    label: 'Homework',
+                    numeric: day.homework.pendingCount,
+                    icon: Icons.edit_note_rounded,
+                    color: t.chart[2],
+                    caption: day.homework.overdueCount > 0 ? '${day.homework.overdueCount} overdue' : 'To do · on track',
+                    captionColor: day.homework.overdueCount > 0 ? t.danger : null,
+                    onTap: () => go(SharedRoutes.homework),
+                  ),
+                  if (fees != null)
+                    StatTile(
+                      label: 'Fees due',
+                      value: fees.outstandingMinor > 0 ? formatMinor(fees.outstandingMinor, currency: fees.currency) : 'Paid',
+                      icon: Icons.account_balance_wallet_rounded,
+                      color: fees.overdueCount > 0 ? t.danger : t.roleParent,
+                      caption: fees.overdueCount > 0 ? '${fees.overdueCount} overdue' : (fees.outstandingMinor > 0 ? 'Outstanding' : 'All invoices paid'),
+                      captionColor: fees.overdueCount > 0 ? t.danger : null,
+                      onTap: () => go(SharedRoutes.fees),
+                    )
+                  else
+                    StatTile(
+                      label: 'Leave requests',
+                      numeric: d.pendingLeaveCount,
+                      icon: Icons.event_busy_rounded,
+                      color: t.accent,
+                      caption: d.pendingLeaveCount > 0 ? 'Waiting' : 'None pending',
+                      onTap: () => go(SharedRoutes.leave),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        if (day != null && hasDay) TodayStrip(day: day.timetable),
+        if (day != null) DueSoonCard(snapshot: day.homework, limit: 3),
+        if (fees != null) FeesDashCard(fees: fees, canPay: ref.watch(canPayOnlineProvider)),
         if (day != null) ExamsDashCard(exams: day.upcomingExams, published: day.publishedResults),
-        _MeetingsCard(meetings: d.meetings),
-        _LeaveCard(pending: d.pendingLeaveCount),
+        MeetingsDashCard(meetings: d.meetings, canRequest: ref.watch(canUseMeetingsProvider)),
+        LeaveDashTile(pending: d.pendingLeaveCount, idle: 'Apply for leave for your child'),
         AnnouncementsDashCard(snapshot: d.announcements),
         CalendarDashCard(items: d.calendar),
       ],
@@ -58,114 +152,3 @@ class ParentHomeScreen extends ConsumerWidget {
 }
 
 Future<void> _noop() async {}
-
-class _ChildrenCard extends ConsumerWidget {
-  const _ChildrenCard({required this.children, required this.selected});
-  final List<ChildOverview> children;
-  final String selected;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
-    return DashCard(
-      title: 'Your children',
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          for (final c in children)
-            ListRow(
-              title: c.student.name,
-              subtitle: [c.student.classLabel, if (c.attendancePercentage != null) '${c.attendancePercentage!.toStringAsFixed(0)}% attendance', if (c.outstandingMinor > 0) '${formatMinor(c.outstandingMinor)} due'].where((e) => e.isNotEmpty).join('  ·  '),
-              leading: c.student.id == selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
-              dense: true,
-              chevron: false,
-              trailing: c.attendanceToday == null ? null : StatusChip(c.attendanceToday!.label, tone: c.attendanceToday!.name == 'present' ? StatusTone.success : (c.attendanceToday!.name == 'absent' ? StatusTone.danger : StatusTone.neutral)),
-              onTap: () => ref.read(selectedChildIdProvider.notifier).select(c.student.id),
-            ),
-          Padding(padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.md), child: Text('Tap a child to switch the whole app to them.', style: context.text.bodySmall?.copyWith(color: t.textTertiary))),
-        ],
-      ),
-    );
-  }
-}
-
-class _FeesCard extends StatelessWidget {
-  const _FeesCard({required this.fees});
-  final FeesSnapshot fees;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final owing = fees.outstandingMinor > 0;
-    return DashCard(
-      title: 'Fees',
-      action: owing ? 'View' : 'History',
-      onAction: () => context.push(SharedRoutes.fees),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(owing ? formatMinor(fees.outstandingMinor, currency: fees.currency) : 'Nothing due', style: figureStyle(context, size: 32)),
-          const SizedBox(height: 2),
-          Text(owing ? 'outstanding' : 'All invoices are paid', style: context.text.bodySmall),
-          if (fees.overdueCount > 0) Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [StatusChip('${fees.overdueCount} overdue · ${formatMinor(fees.overdueMinor, currency: fees.currency)}', tone: StatusTone.danger, icon: Icons.warning_amber_rounded)])),
-          if (fees.nextDueDate != null && fees.nextDueInvoiceId != null) ...[
-            const SizedBox(height: Gaps.md),
-            Row(children: [
-              Expanded(child: Text('Next due ${fmtShort(fees.nextDueDate!)}${fees.nextDueBalanceMinor == null ? '' : '  ·  ${formatMinor(fees.nextDueBalanceMinor!, currency: fees.currency)}'}', style: context.text.bodyMedium?.copyWith(color: t.textSecondary))),
-              TextButton(onPressed: () => context.push(SharedRoutes.invoice(fees.nextDueInvoiceId!)), child: const Text('Open')),
-            ]),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MeetingsCard extends StatelessWidget {
-  const _MeetingsCard({required this.meetings});
-  final List<Meeting> meetings;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final open = meetings.where((m) => m.open).toList();
-    return DashCard(
-      title: 'Meetings',
-      action: 'Request',
-      onAction: () => context.push(SharedRoutes.meetingNew),
-      padding: EdgeInsets.zero,
-      child: open.isEmpty
-          ? Padding(padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.md), child: Text('No upcoming meetings. You can ask a teacher for one.', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)))
-          : Column(children: [for (final m in open.take(2)) MeetingRow(m)]),
-    );
-  }
-}
-
-class MeetingRow extends StatelessWidget {
-  const MeetingRow(this.m, {super.key});
-  final Meeting m;
-
-  @override
-  Widget build(BuildContext context) {
-    final tone = switch (m.status) { 'confirmed' => StatusTone.success, 'requested' => StatusTone.warning, 'declined' || 'cancelled' => StatusTone.danger, _ => StatusTone.neutral };
-    return ListRow(
-      title: m.topic,
-      subtitle: '${m.teacherName}${m.when == null ? '' : '  ·  ${fmtDateTime(m.when!)}'}',
-      dense: true,
-      chevron: false,
-      trailing: StatusChip(m.status == 'requested' ? 'Requested' : '${m.status[0].toUpperCase()}${m.status.substring(1)}', tone: tone),
-      onTap: () => context.push(SharedRoutes.meetings),
-    );
-  }
-}
-
-class _LeaveCard extends StatelessWidget {
-  const _LeaveCard({required this.pending});
-  final int pending;
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-    padding: EdgeInsets.zero,
-    child: ListRow(title: 'Leave requests', subtitle: pending > 0 ? '${plural(pending, 'request')} waiting for the school' : 'Apply for leave for your child', leading: Icons.event_busy_outlined, onTap: () => context.push(SharedRoutes.leave)),
-  );
-}

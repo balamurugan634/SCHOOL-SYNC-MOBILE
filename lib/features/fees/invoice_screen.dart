@@ -7,11 +7,12 @@ import '../../core/util/format.dart';
 import '../../data/models/fees.dart';
 import '../../router/routes_shared.dart';
 import '../auth/session.dart';
-import '../learner/learner_context.dart';
+import '../learner/learner_access.dart';
 import '../security/secure_scope.dart';
 import 'fees_providers.dart';
+import 'fees_widgets.dart';
 
-/// One invoice: line items, totals, payments, and (parents, when enabled) online payment.
+/// One invoice: line items, totals, payments, and (for a login that holds `payments:create`, when the school enabled it) online payment.
 class InvoiceScreen extends ConsumerWidget {
   const InvoiceScreen({super.key, required this.invoiceId});
   final String invoiceId;
@@ -20,7 +21,8 @@ class InvoiceScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final v = ref.watch(invoiceProvider(invoiceId));
     final site = ref.watch(sessionProvider.select((s) => s.siteInfo));
-    final isParent = ref.watch(isParentProvider);
+    final mayPay = ref.watch(mayPayFeesProvider);
+    final payOnline = ref.watch(canPayOnlineProvider);
     final currency = site?.currency ?? 'INR';
     Future<void> refresh() async {
       ref.invalidate(invoiceProvider(invoiceId));
@@ -35,55 +37,66 @@ class InvoiceScreen extends ConsumerWidget {
         body: AsyncBody<Invoice>(
           value: v,
           onRetry: refresh,
+          loading: const _InvoiceSkeleton(),
           data: (i) {
             final t = context.tokens;
-            final canPayOnline = isParent && i.payable && (site?.features.onlinePayments ?? false) && !(site?.readOnly ?? false);
+            final canPayOnline = payOnline && i.payable;
+            final status = i.isPaid ? 'Paid' : (i.isVoid ? 'Void' : (i.overdue ? 'Overdue ${plural(i.daysOverdue, 'day')}' : (i.status == 'partial' ? 'Part paid' : 'Unpaid')));
+            final tone = i.isPaid ? StatusTone.success : (i.overdue ? StatusTone.danger : (i.status == 'partial' ? StatusTone.warning : StatusTone.neutral));
+            final balance = i.balanceMinor + i.lateFeeMinor;
+            final settled = i.isPaid || i.isVoid;
             return RefreshScroll(
               onRefresh: refresh,
               children: [
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                HeroCard(
+                  tone: settled ? HeroTone.soft : HeroTone.brand,
+                  eyebrow: i.invoiceNo,
+                  title: i.title,
+                  subtitle: [if (i.studentName != null) i.studentName!, if (i.dueDate != null) 'Due ${fmtFull(i.dueDate!)}'].join('  ·  '),
+                  minHeight: 120,
+                  playOnceKey: 'invoice-hero',
+                  bottom: Wrap(
+                    spacing: Gaps.sm,
+                    runSpacing: Gaps.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(i.invoiceNo, style: context.text.labelMedium?.copyWith(color: t.textSecondary)),
-                      const SizedBox(height: 2),
-                      Text(i.title, style: context.text.headlineSmall),
-                      const SizedBox(height: Gaps.md),
-                      Wrap(spacing: 6, children: [
-                        StatusChip(i.isPaid ? 'Paid' : (i.isVoid ? 'Void' : (i.overdue ? 'Overdue ${plural(i.daysOverdue, 'day')}' : (i.status == 'partial' ? 'Part paid' : 'Unpaid'))), tone: i.isPaid ? StatusTone.success : (i.overdue ? StatusTone.danger : StatusTone.neutral)),
-                      ]),
-                      const Divider(height: Gaps.xl),
-                      if (i.studentName != null) FactRow('Student', i.studentName!),
-                      if (i.dueDate != null) FactRow('Due date', fmtFull(i.dueDate!)),
+                      StatusChip(status, tone: tone, icon: i.isPaid ? Icons.check_rounded : (i.overdue ? Icons.warning_amber_rounded : null)),
+                      Text(settled ? formatMinor(i.totalMinor, currency: currency) : '${formatMinor(balance, currency: currency)} to pay', style: figureStyle(context, size: 22, color: settled ? t.text : t.brand.onSolid)),
                     ],
                   ),
                 ),
-                const GroupLabel('Details'),
-                RowGroup(
-                  padding: const EdgeInsets.symmetric(vertical: Gaps.xs),
-                  children: [
-                    for (final it in i.items) Padding(padding: const EdgeInsets.symmetric(horizontal: Gaps.lg), child: FactRow(it.description, formatMinor(it.amountMinor, currency: currency))),
-                  ],
-                ),
-                const SizedBox(height: Gaps.md),
+                const SectionHeader(title: 'Fee breakdown', padding: EdgeInsets.fromLTRB(4, Gaps.xl, 4, Gaps.sm)),
                 AppCard(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      FactRow('Total', formatMinor(i.totalMinor, currency: currency)),
-                      if (i.discountMinor > 0) FactRow('Discount', '-${formatMinor(i.discountMinor, currency: currency)}'),
-                      if (i.lateFeeMinor > 0) FactRow('Late fee', formatMinor(i.lateFeeMinor, currency: currency)),
-                      FactRow('Paid', formatMinor(i.paidMinor, currency: currency)),
-                      const Divider(),
-                      FactRow('Balance', formatMinor(i.balanceMinor + i.lateFeeMinor, currency: currency), bold: true),
+                      for (final it in i.items) FeeLine(it.description, formatMinor(it.amountMinor, currency: currency), note: it.categoryName),
+                      if (i.items.isNotEmpty) const Divider(height: Gaps.xl),
+                      FeeLine('Total', formatMinor(i.totalMinor, currency: currency)),
+                      if (i.discountMinor > 0) FeeLine('Discount', '-${formatMinor(i.discountMinor, currency: currency)}', color: t.success),
+                      if (i.lateFeeMinor > 0) FeeLine('Late fee', formatMinor(i.lateFeeMinor, currency: currency), color: t.danger),
+                      FeeLine('Paid', formatMinor(i.paidMinor, currency: currency)),
+                      FeeTotalWell(label: 'Balance', amount: formatMinor(balance, currency: currency), tone: balance <= 0 ? StatusTone.success : (i.overdue ? StatusTone.danger : StatusTone.brand)),
                     ],
                   ),
                 ),
                 if (i.payments.isNotEmpty) ...[
-                  const GroupLabel('Payments'),
-                  RowGroup(children: [for (final p in i.payments) ListRow(title: p.receiptNo ?? 'Payment', subtitle: [p.methodLabel, if (p.paidAt != null) fmtFull(p.paidAt!)].join('  ·  '), trailing: Text(formatMinor(p.amountMinor, currency: currency), style: context.text.labelLarge), chevron: false, onTap: p.succeeded ? () => context.push(SharedRoutes.receipt(p.id)) : null)]),
+                  const SectionHeader(title: 'Payments', padding: EdgeInsets.fromLTRB(4, Gaps.xl, 4, Gaps.sm)),
+                  for (final p in i.payments)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Gaps.sm),
+                      child: AppListTile(
+                        icon: Icons.receipt_rounded,
+                        color: t.success,
+                        title: p.receiptNo ?? 'Payment',
+                        subtitle: [p.methodLabel, if (p.paidAt != null) fmtFull(p.paidAt!)].join('  ·  '),
+                        trailing: Text(formatMinor(p.amountMinor, currency: currency), style: context.text.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
+                        onTap: p.succeeded ? () => context.push(SharedRoutes.receipt(p.id)) : null,
+                      ),
+                    ),
                 ],
-                if (canPayOnline) ...[const SizedBox(height: Gaps.xl), PrimaryButton(label: 'Pay ${formatMinor(i.amountDueNowMinor > 0 ? i.amountDueNowMinor : i.balanceMinor, currency: currency)}', icon: Icons.lock_outline_rounded, onPressed: () => context.push(SharedRoutes.pay(i.id)))]
-                else if (isParent && i.payable) ...[
+                if (canPayOnline) ...[const SizedBox(height: Gaps.xl), PrimaryButton(label: 'Pay ${formatMinor(i.amountDueNowMinor > 0 ? i.amountDueNowMinor : i.balanceMinor, currency: currency)}', icon: Icons.lock_outline_rounded, haptic: true, onPressed: () => context.push(SharedRoutes.pay(i.id)))]
+                else if (mayPay && i.payable) ...[
                   const SizedBox(height: Gaps.xl),
                   InfoBanner(message: (site?.features.onlinePayments ?? false) ? 'Online payment is paused while the school subscription is inactive. Please pay at the school office.' : 'Online payment is not turned on for this school. Please pay at the school office.'),
                 ],
@@ -94,4 +107,22 @@ class InvoiceScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _InvoiceSkeleton extends StatelessWidget {
+  const _InvoiceSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading',
+    container: true,
+    excludeSemantics: true,
+    child: const ShimmerScope(
+      child: SingleChildScrollView(
+        physics: NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 0),
+        child: Column(children: [SkeletonHero(height: 150), SizedBox(height: Gaps.xl), SkeletonCard(lines: 4), SizedBox(height: Gaps.md), SkeletonTile()]),
+      ),
+    ),
+  );
 }

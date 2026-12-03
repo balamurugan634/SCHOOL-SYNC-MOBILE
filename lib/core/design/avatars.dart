@@ -27,7 +27,11 @@ class UserAvatar extends StatelessWidget {
     Widget fallback() => Container(
       color: t.sunken,
       alignment: Alignment.center,
-      child: Text(initials(name), style: context.text.labelMedium?.copyWith(color: t.textSecondary, fontSize: inner * .36, fontWeight: FontWeight.w600, height: 1)),
+      child: Text(
+        initials(name),
+        textScaler: TextScaler.noScaling,
+        style: context.text.labelMedium?.copyWith(color: t.textSecondary, fontSize: inner * .36, fontWeight: FontWeight.w600, height: 1),
+      ),
     );
     final hasUrl = url != null && url!.isNotEmpty && Uri.tryParse(url!)?.hasScheme == true;
     final avatar = ClipOval(
@@ -43,7 +47,10 @@ class UserAvatar extends StatelessWidget {
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: ringColor ?? t.border, width: ringColor == null ? 1 : 2)),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: ringColor ?? t.border, width: ringColor == null ? 1 : 2),
+        ),
         child: avatar,
       ),
     );

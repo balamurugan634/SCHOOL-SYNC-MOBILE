@@ -60,7 +60,13 @@ class FakeApi implements HttpClientAdapter {
     requests.add(rec);
     final hit = routes['${o.method} $path'] ?? fallback;
     final (status, data) = hit == null ? (404, {'title': 'No such route', 'code': 'NOT_FOUND', 'status': 404}) : hit(rec);
-    return ResponseBody.fromString(jsonEncode(data), status, headers: {Headers.contentTypeHeader: [status >= 400 ? 'application/problem+json' : 'application/json']});
+    return ResponseBody.fromString(
+      jsonEncode(data),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [status >= 400 ? 'application/problem+json' : 'application/json'],
+      },
+    );
   }
 
   @override
@@ -80,10 +86,6 @@ ApiClient clientFor(FakeApi api) {
 
 /// A provider container whose API client talks to [api] and whose secure storage is in memory.
 ProviderContainer containerFor(FakeApi api, {MemorySecureKv? kv, List<Override> overrides = const []}) {
-  final c = ProviderContainer(overrides: [
-    apiClientProvider.overrideWithValue(clientFor(api)),
-    secureStoreProvider.overrideWithValue(SecureStore(kv ?? MemorySecureKv())),
-    ...overrides,
-  ]);
+  final c = ProviderContainer(overrides: [apiClientProvider.overrideWithValue(clientFor(api)), secureStoreProvider.overrideWithValue(SecureStore(kv ?? MemorySecureKv())), ...overrides]);
   return c;
 }

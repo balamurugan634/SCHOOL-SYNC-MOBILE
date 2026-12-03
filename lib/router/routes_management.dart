@@ -13,6 +13,8 @@ import '../features/management/finance/outstanding_screen.dart';
 import '../features/management/home/management_home_screen.dart';
 import '../features/management/more/management_more_screen.dart';
 import '../features/management/people/people_screen.dart';
+import '../features/accounting/accounting_routes.dart';
+import '../features/management/payroll/payroll_screen.dart';
 import '../features/management/people/staff_profile_screen.dart';
 import '../features/shell/role_nav.dart';
 import '../features/workspace/announcements/announcement_form_screen.dart';
@@ -69,6 +71,9 @@ abstract final class ManagementRoutes {
   static const meetings = '/management/meetings';
   static const myAttendance = '/management/me/attendance';
   static const myLeave = '/management/me/leave';
+
+  /// The monthly payroll flow (Prepare, Review, Approve, Pay) for people with `payroll:view`.
+  static const payroll = '/management/payroll';
 }
 
 Widget _home(BuildContext context) => const ManagementHomeScreen();
@@ -136,5 +141,8 @@ final managementModule = RoleModule(
     GoRoute(path: ManagementRoutes.meetings, builder: (c, s) => const MeetingsScreen()),
     GoRoute(path: ManagementRoutes.myAttendance, builder: (c, s) => const CheckInScreen()),
     GoRoute(path: ManagementRoutes.myLeave, builder: (c, s) => const MyLeaveScreen()),
+    GoRoute(path: ManagementRoutes.payroll, builder: (c, s) => const PayrollScreen()),
+    // Accounting: the statements of the books, view only (`ledger:view`).
+    ...accountingRoutes,
   ],
 );

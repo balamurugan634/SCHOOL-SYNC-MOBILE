@@ -63,6 +63,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Students'), findsWidgets);
       expect(find.text('${_kpiStudents()}'), findsOneWidget);
+      expect(find.text('Present today'), findsOneWidget, reason: 'the attendance tile');
+      expect(find.text('Leave approvals'), findsOneWidget, reason: 'a quick action with the leave queue as its badge');
       expect(find.text('Alerts'), findsOneWidget);
       expect(find.textContaining('not marked attendance today'), findsOneWidget);
       expect(find.text('Warning'), findsWidgets, reason: 'severity is a word as well as a colour');

@@ -29,10 +29,20 @@ class NotificationsRepository {
     await _api.delete('/notifications/$id');
   }
 
-  Future<List<NotificationPref>> preferences() async => jsonList(jsonMap(await _api.get('/notifications/preferences'))['categories']).map(NotificationPref.fromJson).toList(growable: false);
+  /// The category switches and where WhatsApp is offered (one request).
+  Future<NotificationPreferences> preferencesWithWhatsApp() async => NotificationPreferences.fromJson(jsonMap(await _api.get('/notifications/preferences')));
+
+  Future<List<NotificationPref>> preferences() async => (await preferencesWithWhatsApp()).categories;
 
   Future<void> savePreference(NotificationPref p) async {
-    await _api.put('/notifications/preferences', data: {'preferences': [{'category': p.category, 'push': p.push, 'email': p.email}]});
+    await _api.put(
+      '/notifications/preferences',
+      data: {
+        'preferences': [
+          {'category': p.category, 'push': p.push, 'email': p.email, 'whatsapp': p.whatsapp},
+        ],
+      },
+    );
   }
 }
 

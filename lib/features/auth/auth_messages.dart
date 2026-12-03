@@ -1,9 +1,12 @@
 import '../../core/network/app_exception.dart';
 
 class LoginFailure {
-  const LoginFailure(this.message, {this.lockedFor, this.title});
+  const LoginFailure(this.message, {this.lockedFor, this.title, this.parentRetired = false});
   final String message;
   final String? title;
+
+  /// A parent account at a school that moved to "one login per family": shown as guidance, not as an error.
+  final bool parentRetired;
 
   /// Set for ACCOUNT_LOCKED so the UI can count down.
   final Duration? lockedFor;
@@ -13,6 +16,8 @@ class LoginFailure {
 LoginFailure describeLoginFailure(Object error) {
   final ex = AppException.from(error);
   switch (ex.code) {
+    case parentLoginRetiredCode:
+      return const LoginFailure(parentLoginRetiredMessage, title: 'Parents use the student login', parentRetired: true);
     case 'INVALID_CREDENTIALS':
       return const LoginFailure('Incorrect username or password. Please check and try again.', title: 'Could not sign in');
     case 'ACCOUNT_LOCKED':

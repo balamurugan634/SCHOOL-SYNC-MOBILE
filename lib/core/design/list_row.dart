@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import 'app_card.dart';
+import 'app_chip.dart';
 import 'theme.dart';
+import 'tint.dart';
 import 'tokens.dart';
 
-/// A 56+ dp list row: leading icon (plain, monochrome), title, optional subtitle, trailing widget or chevron.
+/// A 56+ dp list row inside a card or group: leading icon on a soft brand tile, title, optional subtitle, trailing widget or chevron.
+/// (`AppListTile` is the standalone card version with a free hue and a badge.)
 class ListRow extends StatelessWidget {
   const ListRow({super.key, required this.title, this.subtitle, this.leading, this.trailing, this.onTap, this.chevron = true, this.titleMaxLines = 2, this.dense = false});
 
@@ -30,15 +33,28 @@ class ListRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Gaps.lg, vertical: Gaps.sm),
           child: Row(
             children: [
-              if (leading != null) ...[Icon(leading, size: 22, color: t.textSecondary), const SizedBox(width: Gaps.md)],
+              if (leading != null) ...[IconTile(icon: leading!, size: 36, iconSize: 20), const SizedBox(width: Gaps.md)],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(title, maxLines: titleMaxLines, overflow: TextOverflow.ellipsis, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-                    if (subtitle != null && subtitle!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.bodySmall)),
-                    if (stacked) Padding(padding: const EdgeInsets.only(top: Gaps.xs), child: trailing),
+                    Text(
+                      title,
+                      maxLines: titleMaxLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.bodySmall),
+                      ),
+                    if (stacked)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Gaps.xs),
+                        child: trailing,
+                      ),
                   ],
                 ),
               ),
@@ -61,7 +77,11 @@ class RowGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppCard(
     padding: padding,
-    child: Column(children: [for (final (i, w) in children.indexed) ...[if (i > 0) const Divider(), w]]),
+    child: Column(
+      children: [
+        for (final (i, w) in children.indexed) ...[if (i > 0) const Divider(), w],
+      ],
+    ),
   );
 }
 
@@ -81,16 +101,26 @@ class FactRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 4, child: Text(label, style: context.text.bodyMedium?.copyWith(color: t.textSecondary))),
+          Expanded(
+            flex: 4,
+            child: Text(label, style: context.text.bodyMedium?.copyWith(color: t.textSecondary)),
+          ),
           const SizedBox(width: Gaps.md),
-          Expanded(flex: 5, child: Text(value, textAlign: TextAlign.end, style: context.text.bodyMedium?.copyWith(fontWeight: bold ? FontWeight.w600 : FontWeight.w500, color: valueColor, fontFeatures: const [FontFeature.tabularFigures()]))),
+          Expanded(
+            flex: 5,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: context.text.bodyMedium?.copyWith(fontWeight: bold ? FontWeight.w600 : FontWeight.w500, color: valueColor, fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Horizontal single-select filter chips.
+/// Horizontal single-select filter chips ([AppChip]: inactive soft, active filled brand). 48 dp high.
 class FilterChips<T> extends StatelessWidget {
   const FilterChips({super.key, required this.options, required this.selected, required this.onSelected, required this.labelOf, this.padding = const EdgeInsets.symmetric(horizontal: Gaps.page)});
 
@@ -102,9 +132,8 @@ class FilterChips<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     return SizedBox(
-      height: 40,
+      height: 48,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: padding,
@@ -112,22 +141,7 @@ class FilterChips<T> extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: Gaps.sm),
         itemBuilder: (_, i) {
           final o = options[i];
-          final sel = o == selected;
-          return Semantics(
-            selected: sel,
-            button: true,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: () => onSelected(o),
-              child: AnimatedContainer(
-                duration: Motion.fast,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(color: sel ? t.brand.soft : t.surface, borderRadius: BorderRadius.circular(999), border: Border.all(color: sel ? t.brand.solid.withValues(alpha: .5) : t.borderStrong)),
-                child: Text(labelOf(o), style: context.text.labelMedium?.copyWith(color: sel ? t.brand.ink : t.textSecondary, fontWeight: sel ? FontWeight.w600 : FontWeight.w500)),
-              ),
-            ),
-          );
+          return AppChip(label: labelOf(o), selected: o == selected, onTap: () => onSelected(o));
         },
       ),
     );
@@ -143,6 +157,11 @@ class GroupLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(4, Gaps.xl, 4, Gaps.sm),
-    child: Row(children: [Expanded(child: Text(text, style: context.text.titleMedium)), ?trailing]),
+    child: Row(
+      children: [
+        Expanded(child: Text(text, style: context.text.titleMedium)),
+        ?trailing,
+      ],
+    ),
   );
 }

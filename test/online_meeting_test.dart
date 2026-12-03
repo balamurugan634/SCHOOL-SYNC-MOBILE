@@ -324,7 +324,7 @@ void main() {
 
     /// A 360 dp wide phone; [tall] makes it tall enough to build every card of a list without scrolling.
     void phone(WidgetTester tester, {bool tall = false}) {
-      tester.view.physicalSize = Size(1080, tall ? 9000 : 2400);
+      tester.view.physicalSize = Size(1080, tall ? 16000 : 2400);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
     }
@@ -337,6 +337,8 @@ void main() {
 
     /// Scrolls the text into view (the screen may be longer than the phone) and taps it.
     Future<void> tapText(WidgetTester tester, String text) async {
+      // A lazy list builds only what is near the viewport: scroll until the text exists, then bring it fully into view.
+      if (find.text(text).evaluate().isEmpty) await tester.scrollUntilVisible(find.text(text), 200, scrollable: find.byType(Scrollable).first);
       await tester.ensureVisible(find.text(text));
       await tester.pump();
       await tester.tap(find.text(text));

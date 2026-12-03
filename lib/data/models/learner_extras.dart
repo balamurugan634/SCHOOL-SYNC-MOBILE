@@ -33,7 +33,8 @@ class LibraryLoan {
 }
 
 class BusAllocation {
-  const BusAllocation({required this.studentName, required this.allocated, this.routeName, this.stopName, this.pickupTime, this.dropTime, this.vehicle, this.driverName, this.driverPhone, this.attendantName});
+  const BusAllocation({this.studentId, required this.studentName, required this.allocated, this.routeName, this.stopName, this.pickupTime, this.dropTime, this.vehicle, this.driverName, this.driverPhone, this.attendantName});
+  final String? studentId;
   final String studentName;
   final bool allocated;
   final String? routeName;
@@ -50,6 +51,7 @@ class BusAllocation {
     final veh = jsonMap(j['vehicle']);
     final driver = jsonMap(j['driver']);
     return BusAllocation(
+      studentId: jStr(j['studentId']),
       studentName: jStrOr(j['studentName']),
       allocated: jBool(j['allocated']),
       routeName: jStr(jsonMap(j['route'])['name']),

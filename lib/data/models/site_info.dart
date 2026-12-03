@@ -44,6 +44,7 @@ class SiteInfo {
     this.currency = 'INR',
     this.features = const SiteFeatures(),
     this.readOnly = false,
+    this.parentLogin = true,
     this.apiVersion = '',
     this.minAppVersion = '0.0.0',
   });
@@ -61,6 +62,11 @@ class SiteInfo {
 
   /// Subscription lapsed: reads work, writes are refused.
   final bool readOnly;
+
+  /// `access.parentLogin`: parents have their own sign-in (the old behaviour). Off (the server's default): "one login per family",
+  /// the whole family uses the student's login and parent accounts are refused (`PARENT_LOGIN_RETIRED`). A server that does not
+  /// send the field is an older one, so it stays true.
+  final bool parentLogin;
   final String apiVersion;
   final String minAppVersion;
 
@@ -80,6 +86,7 @@ class SiteInfo {
       currency: (j['currency'] as String?) ?? 'INR',
       features: SiteFeatures.fromJson((j['features'] as Map?)?.cast<String, dynamic>() ?? const {}),
       readOnly: j['readOnly'] as bool? ?? false,
+      parentLogin: j['parentLogin'] as bool? ?? true,
       apiVersion: (api['version'] as String?) ?? '',
       minAppVersion: (api['minAppVersion'] as String?) ?? '0.0.0',
     );
@@ -97,6 +104,7 @@ class SiteInfo {
     'currency': currency,
     'features': features.toJson(),
     'readOnly': readOnly,
+    'parentLogin': parentLogin,
     'api': {'version': apiVersion, 'minAppVersion': minAppVersion},
   };
 }

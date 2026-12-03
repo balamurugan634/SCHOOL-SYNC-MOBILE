@@ -11,9 +11,13 @@ import '../../data/repositories/meetings_repository.dart';
 import '../../router/routes_shared.dart';
 import '../auth/session.dart';
 import '../dashboard/dashboard_providers.dart';
+import '../events/date_badge.dart';
+import '../learner/learner_access.dart';
+import '../learner/learner_context.dart';
 import 'meetings_providers.dart';
 
-/// Parent-teacher meetings: requests, confirmed times and history, with cancel.
+/// Parent-teacher meetings: requests, confirmed times and history, with cancel. The student's login holds them now (one login per
+/// family); a parent's login keeps working at a school that still has parent sign-ins.
 class MeetingsScreen extends ConsumerWidget {
   const MeetingsScreen({super.key});
 
@@ -21,7 +25,10 @@ class MeetingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = meetingsProvider(null);
     final v = ref.watch(provider);
-    final readOnly = ref.watch(sessionProvider.select((s) => s.siteInfo?.readOnly ?? false));
+    final siteReadOnly = ref.watch(sessionProvider.select((s) => s.siteInfo?.readOnly ?? false));
+    final canRequest = ref.watch(canUseMeetingsProvider) && !siteReadOnly;
+    final readOnly = !canRequest;
+    final isParent = ref.watch(isParentProvider);
     Future<void> refresh() async {
       ref.invalidate(provider);
       try {
@@ -35,8 +42,9 @@ class MeetingsScreen extends ConsumerWidget {
       body: AsyncBody<PagedList<Meeting>>(
         value: v,
         onRetry: refresh,
+        loading: const _MeetingsSkeleton(),
         isEmpty: (p) => p.items.isEmpty,
-        empty: EmptyState(illo: Illo.emptyEvents, title: 'No meetings yet', message: 'Ask a teacher for a meeting about your child.', actionLabel: readOnly ? null : 'Request a meeting', onAction: () => context.push(SharedRoutes.meetingNew)),
+        empty: EmptyState(illo: Illo.emptyEvents, title: 'No meetings yet', message: isParent ? 'Ask a teacher for a meeting about your child.' : 'Ask one of your teachers for a meeting.', actionLabel: readOnly ? null : 'Request a meeting', onAction: () => context.push(SharedRoutes.meetingNew)),
         data: (p) {
           final open = p.items.where((m) => m.open).toList();
           final past = p.items.where((m) => !m.open).toList();
@@ -44,8 +52,10 @@ class MeetingsScreen extends ConsumerWidget {
             onRefresh: refresh,
             padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 96),
             children: [
-              if (open.isNotEmpty) ...[const GroupLabel('Upcoming and requested'), for (final m in open) Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: _MeetingCard(m))],
-              if (past.isNotEmpty) ...[const GroupLabel('Earlier'), for (final m in past) Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: _MeetingCard(m))],
+              ...Staggered.wrap([
+                if (open.isNotEmpty) ...[const _Header('Upcoming and requested', first: true), for (final m in open) Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: _MeetingCard(m))],
+                if (past.isNotEmpty) ...[_Header('Earlier', first: open.isEmpty), for (final m in past) Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: _MeetingCard(m))],
+              ], once: 'meetings'),
               LoadMoreFooter(paged: p, onMore: () => ref.read(provider.notifier).loadMore()),
             ],
           );
@@ -81,6 +91,7 @@ class _MeetingCardState extends ConsumerState<_MeetingCard> {
       await ref.read(meetingsRepositoryProvider).cancel(widget.m.id);
       ref.invalidate(meetingsProvider);
       ref.invalidate(parentDashboardProvider);
+      ref.invalidate(studentDashboardProvider);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppException.from(e).displayMessage)));
     } finally {
@@ -93,6 +104,9 @@ class _MeetingCardState extends ConsumerState<_MeetingCard> {
     final m = widget.m;
     final t = context.tokens;
     final tone = switch (m.status) { 'confirmed' => StatusTone.success, 'requested' => StatusTone.warning, 'declined' || 'cancelled' => StatusTone.danger, _ => StatusTone.neutral };
+    final hue = switch (m.status) { 'confirmed' => t.success, 'requested' => t.warning, 'declined' || 'cancelled' => t.danger, _ => t.brand.bright };
+    final when = m.when;
+    final online = m.onlineMeeting?.isScheduled ?? false;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -100,28 +114,82 @@ class _MeetingCardState extends ConsumerState<_MeetingCard> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: Text(m.topic, style: context.text.titleMedium)),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  StatusChip('${m.status[0].toUpperCase()}${m.status.substring(1)}', tone: tone),
-                  if (m.onlineMeeting?.isScheduled ?? false) const Padding(padding: EdgeInsets.only(top: 4), child: OnlineChip()),
-                ],
+              if (when != null) DateBadge(date: when, color: hue) else IconTile(icon: Icons.event_note_rounded, color: hue, size: 52),
+              const SizedBox(width: Gaps.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(m.topic, style: context.text.titleMedium),
+                    const SizedBox(height: 2),
+                    Text('${m.teacherName}${m.teacherDesignation == null ? '' : ' (${m.teacherDesignation})'}', style: context.text.bodySmall),
+                    const SizedBox(height: Gaps.sm),
+                    Wrap(
+                      spacing: Gaps.xs,
+                      runSpacing: Gaps.xs,
+                      children: [
+                        StatusChip('${m.status[0].toUpperCase()}${m.status.substring(1)}', tone: tone, icon: m.status == 'confirmed' ? Icons.check_rounded : null),
+                        if (online) const OnlineChip(),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
           const SizedBox(height: Gaps.sm),
-          FactRow('Teacher', '${m.teacherName}${m.teacherDesignation == null ? '' : ' (${m.teacherDesignation})'}'),
+          const Divider(height: Gaps.lg),
           FactRow('About', m.studentName),
-          if (m.when != null) FactRow(m.scheduledAt != null ? 'When' : 'Proposed', fmtDateTime(m.when!)),
+          if (when != null) FactRow(m.scheduledAt != null ? 'When' : 'Proposed', fmtDateTime(when)),
           if (m.scheduledAt != null) FactRow('Duration', '${m.durationMin} minutes'),
           if (m.scheduledAt != null) FactRow('How', m.modeLabel),
           if (m.locationOrLink != null) FactRow('Where', m.locationOrLink!),
           if (m.onlineMeeting != null) ...[const SizedBox(height: Gaps.md), OnlineMeetingCard(meeting: m.onlineMeeting!)],
-          if (m.outcomeNotes != null) ...[const SizedBox(height: Gaps.sm), Text('Notes', style: context.text.labelMedium?.copyWith(color: t.textSecondary)), Text(m.outcomeNotes!, style: context.text.bodyMedium)],
+          if (m.outcomeNotes != null)
+            Padding(
+              padding: const EdgeInsets.only(top: Gaps.md),
+              child: AppCard(
+                tone: CardTone.subtle,
+                padding: const EdgeInsets.all(Gaps.md),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Notes', style: context.text.labelMedium?.copyWith(color: t.textSecondary)), Text(m.outcomeNotes!, style: context.text.bodyMedium)]),
+              ),
+            ),
           if (m.canCancel) Padding(padding: const EdgeInsets.only(top: Gaps.md), child: SecondaryButton(label: _busy ? 'Cancelling' : 'Cancel meeting', onPressed: _busy ? null : _cancel)),
         ],
       ),
     );
   }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.title, {this.first = false});
+  final String title;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) => SectionHeader(title: title, padding: EdgeInsets.fromLTRB(4, first ? Gaps.xs : Gaps.lg, 4, Gaps.sm));
+}
+
+class _MeetingsSkeleton extends StatelessWidget {
+  const _MeetingsSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading',
+    container: true,
+    excludeSemantics: true,
+    child: const ShimmerScope(
+      child: SingleChildScrollView(
+        physics: NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 0),
+        child: Column(
+          children: [
+            Padding(padding: EdgeInsets.only(bottom: Gaps.md), child: SkeletonCard(lines: 3, leading: SkeletonLeading.tile)),
+            Padding(padding: EdgeInsets.only(bottom: Gaps.md), child: SkeletonCard(lines: 3, leading: SkeletonLeading.tile)),
+            Padding(padding: EdgeInsets.only(bottom: Gaps.md), child: SkeletonCard(lines: 3, leading: SkeletonLeading.tile)),
+          ],
+        ),
+      ),
+    ),
+  );
 }

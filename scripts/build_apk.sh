@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Release builds for SchoolSync.
 #
+#   scripts/build_apk.sh universal  # ONE APK for 32-bit and 64-bit ARM: the file to hand to a school for phones and tablets
 #   scripts/build_apk.sh            # split-per-abi APKs  (sideload / QA / most stores' APK uploads)
 #   scripts/build_apk.sh aab        # Play Store App Bundle
 #   scripts/build_apk.sh debug      # debug APK for phone testing (arm64 + x86_64), includes Developer options
@@ -24,6 +25,10 @@ VERSION="$(grep -E '^version:' pubspec.yaml | awk '{print $2}')"   # e.g. 1.0.0+
 SYMBOLS="build/symbols/${VERSION}"
 
 case "$MODE" in
+  universal)
+    # Many Samsung tablets (Galaxy Tab A) run 32-bit Android even on a 64-bit chip: an arm64-only APK does not install there.
+    flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info="$SYMBOLS" "$@"
+    ;;
   apk)
     flutter build apk --release --split-per-abi --obfuscate --split-debug-info="$SYMBOLS" "$@"
     ;;
@@ -36,7 +41,7 @@ case "$MODE" in
     exit 0
     ;;
   *)
-    echo "usage: $0 [apk|aab|debug] [extra flutter flags]" >&2
+    echo "usage: $0 [universal|apk|aab|debug] [extra flutter flags]" >&2
     exit 2
     ;;
 esac

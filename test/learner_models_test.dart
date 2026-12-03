@@ -256,6 +256,44 @@ void main() {
       expect(prefs.length, greaterThan(3));
       expect(prefs.first.copyWith(push: false).push, isFalse);
     });
+
+    test('notification preferences: WhatsApp defaults to on and availability is tolerant', () {
+      // The recorded fixture predates WhatsApp: no per-category flag, no availability block.
+      final old = NotificationPreferences.fromJson(fixture('notification_prefs') as Json);
+      expect(old.categories.every((c) => c.whatsapp), isTrue);
+      expect(old.whatsapp.enabled, isFalse);
+      expect(old.whatsapp.categories, isEmpty);
+      expect(old.whatsapp.offers('attendance'), isFalse);
+
+      expect(NotificationPref.fromJson({'category': 'fees', 'label': 'Fees', 'push': true, 'email': false}).whatsapp, isTrue);
+      expect(NotificationPref.fromJson({'category': 'fees', 'label': 'Fees', 'push': true, 'email': false, 'whatsapp': false}).whatsapp, isFalse);
+      expect(NotificationPref.fromJson({'category': 'fees', 'whatsapp': 'no'}).whatsapp, isTrue);
+
+      final n = NotificationPreferences.fromJson({
+        'categories': [
+          {'category': 'attendance', 'label': 'Attendance', 'push': true, 'email': true, 'whatsapp': false},
+        ],
+        'whatsapp': {
+          'enabled': true,
+          'categories': ['attendance'],
+        },
+      });
+      expect(n.categories.single.whatsapp, isFalse);
+      expect(n.whatsapp.offers('attendance'), isTrue);
+      expect(n.whatsapp.offers('fees'), isFalse);
+      expect(
+        WhatsAppAvailability.fromJson({
+          'enabled': false,
+          'categories': ['attendance'],
+        }).offers('attendance'),
+        isFalse,
+      );
+      expect(WhatsAppAvailability.fromJson('junk').enabled, isFalse);
+
+      final p = NotificationPref.fromJson({'category': 'fees', 'label': 'Fees', 'push': true, 'email': false});
+      expect(p.copyWith(whatsapp: false).whatsapp, isFalse);
+      expect(p.copyWith(push: false).whatsapp, isTrue);
+    });
   });
 
   group('learning and profile', () {

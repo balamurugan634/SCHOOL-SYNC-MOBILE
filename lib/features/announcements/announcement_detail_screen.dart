@@ -35,6 +35,7 @@ class _AnnouncementDetailScreenState extends ConsumerState<AnnouncementDetailScr
       }
       ref.invalidate(studentDashboardProvider);
       ref.invalidate(parentDashboardProvider);
+      ref.invalidate(studentDashboardProvider);
       ref.invalidate(notificationsUnreadProvider);
     } catch (_) {
       _markedRead = false;
@@ -51,6 +52,7 @@ class _AnnouncementDetailScreenState extends ConsumerState<AnnouncementDetailScr
       }
       ref.invalidate(studentDashboardProvider);
       ref.invalidate(parentDashboardProvider);
+      ref.invalidate(studentDashboardProvider);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppException.from(e).displayMessage)));
     } finally {
@@ -68,25 +70,31 @@ class _AnnouncementDetailScreenState extends ConsumerState<AnnouncementDetailScr
       body: AsyncBody<Announcement>(
         value: v,
         onRetry: () => ref.invalidate(announcementDetailProvider(widget.id)),
+        loading: const SingleChildScrollView(physics: NeverScrollableScrollPhysics(), padding: EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 0), child: ShimmerScope(child: Column(children: [SkeletonHero(height: 140), SizedBox(height: Gaps.lg), SkeletonCard(lines: 4)]))),
         data: (a) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _markRead(a));
           return RefreshScroll(
             onRefresh: () async => ref.invalidate(announcementDetailProvider(widget.id)),
             children: [
-              if (a.urgent || a.important) Padding(padding: const EdgeInsets.only(bottom: Gaps.sm), child: Align(alignment: Alignment.centerLeft, child: StatusChip(a.urgent ? 'Urgent' : 'Important', tone: a.urgent ? StatusTone.danger : StatusTone.warning, icon: Icons.priority_high_rounded))),
-              Text(a.title, style: context.text.headlineMedium),
-              const SizedBox(height: 4),
-              Text([if (a.authorName != null) a.authorName!, if (a.publishAt != null) fmtDateTime(a.publishAt!)].join('  ·  '), style: context.text.bodySmall),
+              HeroCard(
+                tone: a.urgent ? HeroTone.accent : HeroTone.soft,
+                eyebrow: a.urgent ? 'Urgent' : (a.important ? 'Important' : 'Announcement'),
+                title: a.title,
+                subtitle: [if (a.authorName != null) a.authorName!, if (a.publishAt != null) fmtDateTime(a.publishAt!)].join('  ·  '),
+                minHeight: 120,
+                playOnceKey: 'announcement-hero',
+                trailing: IconTile(icon: a.urgent ? Icons.priority_high_rounded : Icons.campaign_rounded, color: a.urgent ? t.danger : (a.important ? t.warning : null), size: 72, iconSize: 34),
+              ),
               const SizedBox(height: Gaps.lg),
               Text(a.body, style: context.text.bodyLarge),
               if (a.attachments.isNotEmpty) ...[
-                const GroupLabel('Attachments'),
-                RowGroup(children: [for (final f in a.attachments) ListRow(title: f.name, subtitle: fileSize(f.sizeBytes), leading: Icons.attach_file_rounded, chevron: false, trailing: const Icon(Icons.open_in_new_rounded, size: 18), onTap: () => ref.read(filesRepositoryProvider).openStored(f))]),
+                const SectionHeader(title: 'Attachments', padding: EdgeInsets.fromLTRB(4, Gaps.xl, 4, Gaps.sm)),
+                for (final f in a.attachments) Padding(padding: const EdgeInsets.only(bottom: Gaps.sm), child: AppListTile(icon: Icons.attach_file_rounded, title: f.name, subtitle: fileSize(f.sizeBytes), trailing: Icon(Icons.open_in_new_rounded, size: 18, color: t.textSecondary), onTap: () => ref.read(filesRepositoryProvider).openStored(f))),
               ],
               if (a.requiresAck) ...[
                 const SizedBox(height: Gaps.xl),
                 if (a.acknowledged)
-                  Row(children: [Icon(Icons.check_circle_rounded, color: t.success, size: 20), const SizedBox(width: 8), Text('You confirmed you have read this', style: context.text.bodyMedium?.copyWith(color: t.success))])
+                  AppCard(color: t.successTint, child: Row(children: [Icon(Icons.check_circle_rounded, color: t.success, size: 22), const SizedBox(width: Gaps.md), Expanded(child: Text('You confirmed you have read this', style: context.text.bodyMedium?.copyWith(color: t.success, fontWeight: FontWeight.w600)))]))
                 else if (readOnly)
                   const InfoBanner(tone: BannerTone.warning, message: 'Confirming is disabled while the school subscription is inactive.')
                 else ...[

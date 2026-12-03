@@ -9,6 +9,9 @@ import '../../../data/repositories/staff/staff_dashboard_repository.dart';
 import '../../../router/routes.dart';
 import '../../../router/routes_management.dart';
 import '../../auth/session.dart';
+import '../../birthdays/birthdays_card.dart';
+import '../../accounting/accounting_entry.dart';
+import '../../claims/claims_entry.dart';
 import '../../home/home_header.dart';
 import '../../security/secure_scope.dart';
 import '../../workspace/workspace.dart';
@@ -16,9 +19,6 @@ import '../approvals/approval_kinds.dart';
 import '../charts/chart_text.dart' show licenseNotice;
 import 'home_blocks.dart';
 import 'management_home_providers.dart';
-
-/// The staggered reveal runs on the first dashboard load only (design.md section 9).
-bool _homeRevealed = false;
 
 /// Home for principals, administrators, accounts and the office. Every block is hidden when the API returns null for it.
 class ManagementHomeScreen extends ConsumerWidget {
@@ -39,14 +39,23 @@ class ManagementHomeScreen extends ConsumerWidget {
       } catch (_) {}
     }
 
-    final children = <Widget>[header];
+    // Skeleton, content or error cross-fade in place under the header (stable keys: a refresh never re-fades).
+    final Widget body;
+    final String key;
     if (value.hasValue) {
-      children.add(_Blocks(loaded: value.requireValue, stale: value.hasError ? value.error : null, onRetry: refresh));
+      key = 'content';
+      body = _Blocks(loaded: value.requireValue, stale: value.hasError ? value.error : null, onRetry: refresh);
     } else if (value.hasError) {
-      children.add(SizedBox(height: 420, child: ErrorState(error: value.error!, onRetry: () => ref.invalidate(managementDashboardProvider))));
+      key = 'error';
+      body = SizedBox(
+        height: 420,
+        child: ErrorState(error: value.error!, onRetry: () => ref.invalidate(managementDashboardProvider)),
+      );
     } else {
-      children.add(const Padding(padding: EdgeInsets.only(top: Gaps.lg), child: _HomeSkeleton()));
+      key = 'loading';
+      body = const _HomeSkeleton();
     }
+    final children = <Widget>[header, FadeSwitcher(stateKey: key, animateSize: true, child: body)];
 
     // Fee figures are on this screen for roles that may see finance: no screenshots then (README, Security).
     final showsFinance = ref.watch(feesEnabledProvider) && value.value?.value.finance != null;
@@ -74,53 +83,195 @@ class _Blocks extends ConsumerWidget {
     final d = loaded.value;
     final info = ref.watch(sessionProvider.select((s) => s.siteInfo));
     final fees = ref.watch(feesEnabledProvider);
-    final firstLoad = !_homeRevealed;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _homeRevealed = true);
-    var n = 0;
-    Widget stage(Widget w) {
-      final i = n++;
-      return Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: firstLoad ? w.reveal(index: i) : w);
-    }
+    var n = 1;
+    Widget stage(Widget w) => homeEntrance('management-home', n++, w);
 
     final me = ref.watch(staffMeProvider);
-    final queues = me != null && visibleQueues(d.approvals, me, feesEnabled: fees).isNotEmpty;
+    final t = context.tokens;
+    final visible = me == null ? const <(ApprovalKindSpec, int)>[] : visibleQueues(d.approvals, me, feesEnabled: fees);
+    final queues = visible.isNotEmpty;
+    final waiting = visible.fold<int>(0, (a, q) => a + q.$2);
+    final leaveVisible = visible.where((q) => q.$1.kind == ApprovalKind.studentLeave).firstOrNull;
+    final canFinance = d.finance != null && fees;
+    final actions = [
+      if (me != null && me.canAny(const ['students:view', 'staff:view'])) QuickAction(icon: Icons.groups_rounded, label: 'People directory', color: t.chart[0], onTap: () => context.go(Routes.tab(2))),
+      if (leaveVisible != null)
+        QuickAction(
+          icon: Icons.event_busy_rounded,
+          label: 'Leave approvals',
+          color: t.chart[1],
+          badge: leaveVisible.$2,
+          onTap: () => context.push(ManagementRoutes.approval(ApprovalKind.studentLeave)),
+        ),
+      if (queues) QuickAction(icon: Icons.fact_check_outlined, label: 'All approvals', color: t.chart[3], badge: waiting, onTap: () => context.push(ManagementRoutes.approvals)),
+      if (d.attendance != null) QuickAction(icon: Icons.how_to_reg_rounded, label: 'Attendance overview', color: t.chart[5], onTap: () => context.push(ManagementRoutes.attendance)),
+      if (canFinance) QuickAction(icon: Icons.account_balance_rounded, label: 'Finance', color: t.chart[4], onTap: () => context.go(Routes.tab(3))),
+    ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.lg, Gaps.page, Gaps.huge),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (info?.readOnly ?? false) const Padding(padding: EdgeInsets.only(bottom: Gaps.md), child: InfoBanner(tone: BannerTone.warning, icon: Icons.event_busy_rounded, title: 'View-only mode', message: 'Your school\'s subscription has ended. You can read information, but changes are disabled until it is renewed.')),
+          if (info?.readOnly ?? false)
+            const Padding(
+              padding: EdgeInsets.only(bottom: Gaps.md),
+              child: InfoBanner(
+                tone: BannerTone.warning,
+                icon: Icons.event_busy_rounded,
+                title: 'View-only mode',
+                message: 'Your school\'s subscription has ended. You can read information, but changes are disabled until it is renewed.',
+              ),
+            ),
           if (loaded.fromCache)
-            Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: InfoBanner(tone: BannerTone.warning, icon: Icons.cloud_off_rounded, message: 'You are offline. Showing the overview saved ${loaded.at == null ? 'earlier' : 'at ${fmtDateTime(loaded.at!)}'}.', action: 'Try again', onAction: onRetry))
+            Padding(
+              padding: const EdgeInsets.only(bottom: Gaps.md),
+              child: InfoBanner(
+                tone: BannerTone.warning,
+                icon: Icons.cloud_off_rounded,
+                message: 'You are offline. Showing the overview saved ${loaded.at == null ? 'earlier' : 'at ${fmtDateTime(loaded.at!)}'}.',
+                action: 'Try again',
+                onAction: onRetry,
+              ),
+            )
           else if (stale != null)
-            Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: InfoBanner(tone: BannerTone.warning, icon: Icons.sync_problem_rounded, message: 'Could not refresh. Showing what was loaded last.', action: 'Try again', onAction: onRetry)),
-          if (d.license != null && licenseNotice(d.license) != null) Padding(padding: const EdgeInsets.only(bottom: Gaps.md), child: LicenseBanner(license: d.license!)),
-          stage(KpiGrid(kpis: d.kpis)),
-          if (d.alerts.isNotEmpty) stage(AlertsCard(alerts: d.alerts)),
-          if (queues) stage(ApprovalsCard(counts: d.approvals)),
-          if (d.attendance != null) stage(HomeAttendanceCard(attendance: d.attendance!, onOpen: () => context.push(ManagementRoutes.attendance))),
-          if (d.finance != null && fees) stage(HomeFinanceCard(finance: d.finance!, onOpen: () => context.go(Routes.tab(3)))),
-          if (d.upcomingExams != null) stage(ExamsCard(exams: d.upcomingExams!, underReview: d.examsUnderReview)),
-          if (d.enrollmentByGrade.isNotEmpty) stage(EnrolmentCard(byGrade: d.enrollmentByGrade)),
-          stage(HomeAnnouncementsCard(block: d.announcements)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: Gaps.md),
+              child: InfoBanner(tone: BannerTone.warning, icon: Icons.sync_problem_rounded, message: 'Could not refresh. Showing what was loaded last.', action: 'Try again', onAction: onRetry),
+            ),
+          if (d.license != null && licenseNotice(d.license) != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Gaps.md),
+              child: LicenseBanner(license: d.license!),
+            ),
+          FadeSlideIn(
+            once: 'management-home-kpis',
+            duration: Motion.slow,
+            child: KpiGrid(
+              kpis: d.kpis,
+              attendance: d.attendance,
+              finance: d.finance,
+              showFinance: fees,
+              admissions: d.approvals.admissions,
+              onAttendance: d.attendance == null ? null : () => context.push(ManagementRoutes.attendance),
+              onFinance: canFinance ? () => context.go(Routes.tab(3)) : null,
+              onAdmissions: d.approvals.admissions != null && me != null && canOpenApproval(approvalSpecs.firstWhere((s) => s.kind == ApprovalKind.admissions), me, feesEnabled: fees)
+                  ? () => context.push(ManagementRoutes.approval(ApprovalKind.admissions))
+                  : null,
+            ),
+          ),
+          if (actions.isNotEmpty) ...[const SizedBox(height: Gaps.xl), ManagementQuickActions(actions: actions)],
+          ResponsiveColumns(
+            children: [
+              if (d.alerts.isNotEmpty) stage(AlertsCard(alerts: d.alerts)),
+              if (queues) stage(ApprovalsCard(counts: d.approvals)),
+              // Expense claims waiting for a decision or for payment (approvers and accounts only; nothing is shown when nothing waits).
+              stage(const ClaimsHomeCard()),
+              // The books at a glance for `ledger:view` (cash and bank, what is owed, the surplus, books balanced); nothing is drawn for anyone else.
+              stage(const AccountingHomeCard()),
+              if (d.attendance != null)
+                stage(
+                  Padding(
+                    padding: const EdgeInsets.only(top: Gaps.xxl, bottom: Gaps.md),
+                    child: HomeAttendanceCard(attendance: d.attendance!, onOpen: () => context.push(ManagementRoutes.attendance)),
+                  ),
+                ),
+              if (d.finance != null && fees)
+                stage(
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Gaps.md),
+                    child: HomeFinanceCard(finance: d.finance!, onOpen: () => context.go(Routes.tab(3))),
+                  ),
+                ),
+              if (d.upcomingExams != null)
+                stage(
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Gaps.md),
+                    child: ExamsCard(exams: d.upcomingExams!, underReview: d.examsUnderReview),
+                  ),
+                ),
+              if (d.enrollmentByGrade.isNotEmpty)
+                stage(
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Gaps.md),
+                    child: EnrolmentCard(byGrade: d.enrollmentByGrade),
+                  ),
+                ),
+              stage(
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Gaps.md),
+                  child: HomeAnnouncementsCard(block: d.announcements),
+                ),
+              ),
+              // Loads on its own after the dashboard; nothing is shown when birthdays are off, empty or not allowed.
+              const BirthdaysCard(),
+            ],
+          ),
         ],
       ),
     );
   }
 }
 
+/// The home's footprint while it loads: two rows of stat tiles, a row of quick actions, then a header and tiles.
 class _HomeSkeleton extends StatelessWidget {
   const _HomeSkeleton();
 
   @override
-  Widget build(BuildContext context) => const Column(
-    children: [
-      Padding(
-        padding: EdgeInsets.symmetric(horizontal: Gaps.page),
-        child: Row(children: [Expanded(child: StatTile(label: 'Students')), SizedBox(width: Gaps.md), Expanded(child: StatTile(label: 'Classes'))]),
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading',
+    container: true,
+    excludeSemantics: true,
+    child: ShimmerScope(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.lg, Gaps.page, 0),
+        child: Column(
+          children: [
+            const Row(
+              children: [
+                Expanded(child: SkeletonCard(lines: 1, leading: SkeletonLeading.tile)),
+                SizedBox(width: Gaps.sm),
+                Expanded(child: SkeletonCard(lines: 1, leading: SkeletonLeading.tile)),
+              ],
+            ),
+            const SizedBox(height: Gaps.sm),
+            const Row(
+              children: [
+                Expanded(child: SkeletonCard(lines: 1, leading: SkeletonLeading.tile)),
+                SizedBox(width: Gaps.sm),
+                Expanded(child: SkeletonCard(lines: 1, leading: SkeletonLeading.tile)),
+              ],
+            ),
+            const SizedBox(height: Gaps.xl),
+            Row(
+              children: [
+                for (var i = 0; i < 4; i++) ...[
+                  if (i > 0) const SizedBox(width: Gaps.xs),
+                  const Expanded(
+                    child: Column(
+                      children: [
+                        Shimmer(child: SkeletonBox(width: 56, height: 56, radius: Radii.tile + 4)),
+                        SizedBox(height: 8),
+                        Shimmer(child: SkeletonBox(width: 48, height: 10)),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: Gaps.xl),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Shimmer(child: SkeletonBox(width: 140, height: 16)),
+            ),
+            const SizedBox(height: Gaps.md),
+            for (var i = 0; i < 2; i++)
+              const Padding(
+                padding: EdgeInsets.only(bottom: Gaps.sm),
+                child: SkeletonTile(),
+              ),
+          ],
+        ),
       ),
-      SizedBox(height: Gaps.md),
-      SkeletonList(count: 3),
-    ],
+    ),
   );
 }

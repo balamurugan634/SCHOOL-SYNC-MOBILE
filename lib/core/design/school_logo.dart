@@ -30,8 +30,15 @@ class SchoolLogo extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(borderRadius: radius, color: t.brand.tint, border: Border.all(color: t.border)),
-      child: Text(monogram(i?.displayName ?? 'S'), style: context.text.titleMedium?.copyWith(fontSize: size * .36, color: t.brand.solid)),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        color: t.brand.tint,
+        border: Border.all(color: t.border),
+      ),
+      child: Text(
+        monogram(i?.displayName ?? 'S'),
+        style: context.text.titleMedium?.copyWith(fontSize: size * .36, color: t.brand.solid),
+      ),
     );
 
     if (!hasUrl) return monogramTile();
@@ -40,7 +47,11 @@ class SchoolLogo extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: t.border), borderRadius: radius),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: t.border),
+          borderRadius: radius,
+        ),
         padding: EdgeInsets.all(size * .08),
         child: CachedNetworkImage(imageUrl: url, fit: BoxFit.contain, errorWidget: (_, _, _) => monogramTile(), placeholder: (_, _) => monogramTile()),
       ),

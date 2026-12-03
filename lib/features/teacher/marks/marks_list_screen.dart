@@ -73,7 +73,7 @@ class _MarksListScreenState extends ConsumerState<MarksListScreen> {
                 const ReadOnlyBanner(),
                 for (final e in groups.entries) ...[
                   GroupLabel(e.key),
-                  RowGroup(children: [for (final s in e.value) _SheetRow(sheet: s, onTap: () => context.push(TeacherRoutes.marksSheet(s.id)))]),
+                  TileStack(children: [for (final s in e.value) _SheetRow(sheet: s, onTap: () => context.push(TeacherRoutes.marksSheet(s.id)))]),
                 ],
               ],
             );
@@ -107,47 +107,45 @@ class _SheetRow extends StatelessWidget {
     final s = sheet;
     final done = s.enteredCount + s.absentCount;
     final entered = '$done of ${s.studentCount} entered';
-    return Semantics(
-      button: true,
-      label: '${s.subjectName}, ${s.sectionTitle}, ${SheetStatusLabel.of(s.status)}, $entered${s.isReturned && s.returnNote != null ? '. Returned: ${s.returnNote}' : ''}',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Gaps.lg, vertical: Gaps.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    return AppCard(
+      onTap: onTap,
+      semanticLabel: '${s.subjectName}, ${s.sectionTitle}, ${SheetStatusLabel.of(s.status)}, $entered${s.isReturned && s.returnNote != null ? '. Returned: ${s.returnNote}' : ''}',
+      padding: const EdgeInsets.all(Gaps.lg),
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                IconTile(icon: Icons.grading_rounded, color: s.isReturned ? t.warning : t.chart[3], size: 44),
+                const SizedBox(width: Gaps.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.subjectName, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      Text('${s.sectionTitle}  ·  out of ${_fmt(s.maxMarks)}', style: context.text.bodySmall),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Gaps.sm),
+                Flexible(child: SheetStatusChip(s.status)),
+              ],
+            ),
+            if (s.studentCount > 0 && s.status != 'published') ...[const SizedBox(height: Gaps.md), LabelledMeter(value: done / s.studentCount, label: entered)],
+            if (s.isReturned && (s.returnNote ?? '').isNotEmpty) ...[
+              const SizedBox(height: Gaps.sm),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(s.subjectName, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                        Text('${s.sectionTitle}  ·  out of ${_fmt(s.maxMarks)}', style: context.text.bodySmall),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: Gaps.sm),
-                  SheetStatusChip(s.status),
+                  Icon(Icons.undo_rounded, size: 16, color: t.warning),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text('Reviewer: ${s.returnNote}', maxLines: 3, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: t.warning))),
                 ],
               ),
-              if (s.studentCount > 0 && s.status != 'published') ...[const SizedBox(height: Gaps.sm), LabelledMeter(value: done / s.studentCount, label: entered)],
-              if (s.isReturned && (s.returnNote ?? '').isNotEmpty) ...[
-                const SizedBox(height: Gaps.sm),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.undo_rounded, size: 16, color: t.warning),
-                    const SizedBox(width: 6),
-                    Expanded(child: Text('Reviewer: ${s.returnNote}', maxLines: 3, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: t.warning))),
-                  ],
-                ),
-              ],
             ],
-          ),
+          ],
         ),
       ),
     );

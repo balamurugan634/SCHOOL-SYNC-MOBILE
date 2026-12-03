@@ -21,7 +21,11 @@ class TabScreen extends ConsumerWidget {
       return EmptyState(icon: Icons.toggle_off_outlined, title: '${spec.label} is not turned on', message: '${session.siteInfo?.displayName ?? 'Your school'} has not enabled this yet.');
     }
     if (!spec.allowedFor(me)) {
-      return EmptyState(icon: Icons.lock_outline_rounded, title: 'No access', message: 'Your role does not include ${spec.label.toLowerCase()}. Ask your school office if you think this is a mistake.');
+      return EmptyState(
+        icon: Icons.lock_outline_rounded,
+        title: 'No access',
+        message: 'Your role does not include ${spec.label.toLowerCase()}. Ask your school office if you think this is a mistake.',
+      );
     }
     return null;
   }
@@ -37,19 +41,23 @@ class TabScreen extends ConsumerWidget {
     return CustomScrollView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       slivers: [
-        SliverToBoxAdapter(child: PageHeader(title: spec.title, subtitle: spec.subtitle)),
-        if (me.experience == Experience.parent) const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(bottom: Gaps.sm), child: ChildSelector())),
+        SliverToBoxAdapter(
+          child: PageHeader(title: spec.title, subtitle: spec.subtitle),
+        ),
+        if (me.experience == Experience.parent)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: Gaps.sm),
+              child: ChildSelector(),
+            ),
+          ),
         if (blocked != null)
           SliverFillRemaining(hasScrollBody: false, child: blocked)
         else
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, Gaps.huge),
             sliver: SliverToBoxAdapter(
-              child: ComingSoonCard(
-                title: spec.title,
-                message: 'This section is being set up and will appear here once it is ready.',
-                points: [for (final f in spec.features) f.title],
-              ).reveal(),
+              child: ComingSoonCard(title: spec.title, message: 'This section is being set up and will appear here once it is ready.', points: [for (final f in spec.features) f.title]).reveal(),
             ),
           ),
       ],
@@ -76,10 +84,7 @@ class PageHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Semantics(header: true, child: Text(title, style: context.text.headlineMedium)),
-                if (subtitle != null && subtitle!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(subtitle!, style: context.text.bodyMedium?.copyWith(color: context.tokens.textSecondary)),
-                ],
+                if (subtitle != null && subtitle!.isNotEmpty) ...[const SizedBox(height: 2), Text(subtitle!, style: context.text.bodyMedium?.copyWith(color: context.tokens.textSecondary))],
               ],
             ),
           ),

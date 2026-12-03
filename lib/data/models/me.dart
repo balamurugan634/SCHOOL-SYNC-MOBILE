@@ -2,7 +2,11 @@ enum Experience {
   student,
   parent,
   teacher,
-  management;
+  management,
+
+  /// A bus driver: a staff account whose only transport permission is `transport:drive` (the server calls this `management`).
+  /// Derived in [Me.fromJson]; the server never sends it.
+  driver;
 
   static Experience parse(String? v) =>
       Experience.values.firstWhere((e) => e.name == v, orElse: () => Experience.student);
@@ -12,6 +16,7 @@ enum Experience {
     Experience.parent => 'Parent',
     Experience.teacher => 'Teacher',
     Experience.management => 'Management',
+    Experience.driver => 'Driver',
   };
 }
 
@@ -181,13 +186,20 @@ class Me {
       locale: (j['locale'] as String?) ?? 'en',
       mustChangePassword: j['mustChangePassword'] as bool? ?? false,
       roles: ((j['roles'] as List?) ?? const []).cast<String>(),
-      experience: Experience.parse(j['experience'] as String?),
+      experience: _experienceFor(Experience.parse(j['experience'] as String?), perms),
       permissions: perms,
       profile: MeProfile.fromJson((j['profile'] as Map?)?.cast<String, dynamic>() ?? const {}),
     );
   }
 
-  Me copyWith({Experience? experience, MeProfile? profile, bool? mustChangePassword}) => Me(
+  /// The driver screen is shown when the permissions contain `transport:drive` and not `transport:view` (contract section 3).
+  /// A teacher, parent or student who happens to hold `drive` keeps their own experience.
+  static Experience _experienceFor(Experience server, Map<String, PermissionScope> perms) =>
+      server == Experience.management && perms.containsKey('transport:drive') && !perms.containsKey('transport:view') ? Experience.driver : server;
+
+  bool get isDriver => experience == Experience.driver;
+
+  Me copyWith({Experience? experience, MeProfile? profile, bool? mustChangePassword, Map<String, PermissionScope>? permissions}) => Me(
     id: id,
     userType: userType,
     displayName: displayName,
@@ -199,7 +211,7 @@ class Me {
     mustChangePassword: mustChangePassword ?? this.mustChangePassword,
     roles: roles,
     experience: experience ?? this.experience,
-    permissions: permissions,
+    permissions: permissions ?? this.permissions,
     profile: profile ?? this.profile,
     raw: raw,
   );

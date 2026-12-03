@@ -27,6 +27,12 @@ class AuthRepository {
     await _api.post('/auth/logout', data: pushToken == null ? <String, dynamic>{} : {'pushToken': pushToken});
   }
 
+  /// Ends the session that [accessToken] belongs to, without touching the current tokens (after a family switch the previous child's
+  /// session is revoked this way so devices do not pile up). No push token in the body: the device now belongs to the new session.
+  Future<void> revokeSessionOf(String accessToken) async {
+    await _api.post('/auth/logout', auth: false, headers: {'Authorization': 'Bearer $accessToken'});
+  }
+
   Future<void> changePassword({required String current, required String next}) async {
     await _api.post('/auth/change-password', data: {'currentPassword': current, 'newPassword': next});
   }

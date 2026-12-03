@@ -11,5 +11,6 @@ extension RoleTintX on SchoolSyncTheme {
     Experience.parent => roleParent,
     Experience.teacher => roleTeacher,
     Experience.management => brand.solid,
+    Experience.driver => brand.solid,
   };
 }

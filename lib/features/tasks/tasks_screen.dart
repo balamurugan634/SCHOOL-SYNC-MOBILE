@@ -113,20 +113,22 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                   onRefresh: _refresh,
                   padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.sm, Gaps.page, 96),
                   children: [
-                    RowGroup(
-                      children: [
-                        for (final x in items)
-                          x.isHomework
-                              ? ListRow(
+                    ...Staggered.wrap([
+                      for (final x in items)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: Gaps.sm),
+                          child: x.isHomework
+                              ? AppListTile(
+                                  icon: Icons.assignment_rounded,
+                                  color: context.tokens.chart[2],
                                   title: x.title,
                                   subtitle: [if (x.subtitle != null) x.subtitle!, if (x.dueAt != null) dueLabel(x.dueAt!)].join('  ·  '),
-                                  leading: Icons.assignment_outlined,
-                                  trailing: x.overdue ? const StatusChip('Overdue', tone: StatusTone.danger) : const StatusChip('Homework'),
+                                  trailing: x.overdue ? const StatusChip('Overdue', tone: StatusTone.danger) : const StatusChip('Homework', tone: StatusTone.brand),
                                   onTap: () => context.push(SharedRoutes.homeworkDetail(x.id)),
                                 )
                               : _TaskRow(item: x, onToggle: () => _toggle(x), onTap: () => _edit(x), onDelete: () => _delete(x)),
-                      ],
-                    ),
+                        ),
+                    ], once: 'tasks-list'),
                   ],
                 );
               },
@@ -151,23 +153,31 @@ class _TaskRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final done = item.done;
-    return InkWell(
+    return AppCard(
       onTap: onTap,
+      padding: EdgeInsets.zero,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
+        constraints: const BoxConstraints(minHeight: 60),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Gaps.xs, Gaps.xs, Gaps.xs, Gaps.xs),
           child: Row(
             children: [
               Semantics(
                 label: done ? 'Mark as not done' : 'Mark as done',
-                child: IconButton(onPressed: onToggle, icon: Icon(done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: done ? t.success : t.textTertiary)),
+                child: IconButton(
+                  onPressed: onToggle,
+                  icon: AnimatedSwitcher(
+                    duration: Motion.fast,
+                    transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                    child: Icon(done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, key: ValueKey(done), color: done ? t.success : t.textTertiary),
+                  ),
+                ),
               ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.title, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w500, decoration: done ? TextDecoration.lineThrough : null, color: done ? t.textTertiary : null)),
+                    AnimatedDefaultTextStyle(duration: Motion.fast, style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w600, decoration: done ? TextDecoration.lineThrough : null, color: done ? t.textTertiary : t.text), child: Text(item.title)),
                     if (item.subtitle != null || item.dueAt != null) Text([if (item.subtitle != null) item.subtitle!, if (item.dueAt != null) dueLabel(item.dueAt!)].join('  ·  '), style: context.text.bodySmall?.copyWith(color: item.overdue && !done ? t.danger : null)),
                   ],
                 ),

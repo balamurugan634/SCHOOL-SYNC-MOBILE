@@ -42,9 +42,9 @@ abstract final class TeacherRoutes {
   // attendance
   static const rollCallPattern = '/teacher/attendance/roll/:sectionId';
 
-  /// Roll call for [sectionId]; [date] defaults to today, [periodId] is only needed in period mode.
-  static String rollCall(String sectionId, {DateTime? date, String? periodId}) {
-    final q = <String, String>{if (date != null) 'date': isoDay(date), 'periodId': ?periodId};
+  /// Roll call for [sectionId]; [date] defaults to today, [periodId] is only needed in period mode and [half] (`first` | `second`) in halves mode.
+  static String rollCall(String sectionId, {DateTime? date, String? periodId, String? half}) {
+    final q = <String, String>{if (date != null) 'date': isoDay(date), 'periodId': ?periodId, 'half': ?half};
     return Uri(path: '/teacher/attendance/roll/$sectionId', queryParameters: q.isEmpty ? null : q).toString();
   }
 
@@ -126,28 +126,60 @@ final teacherModule = RoleModule(
     TabSpec(label: 'More', icon: Icons.grid_view_outlined, selectedIcon: Icons.grid_view_rounded, title: 'More', subtitle: 'Everything else, plus your account.', kind: TabKind.more, builder: _more),
   ],
   routes: <RouteBase>[
-    GoRoute(path: TeacherRoutes.sectionPattern, builder: (c, s) => SectionScreen(sectionId: s.pathParameters['sectionId']!)),
-    GoRoute(path: TeacherRoutes.studentPattern, builder: (c, s) => StudentProfileScreen(studentId: s.pathParameters['studentId']!)),
+    GoRoute(
+      path: TeacherRoutes.sectionPattern,
+      builder: (c, s) => SectionScreen(sectionId: s.pathParameters['sectionId']!),
+    ),
+    GoRoute(
+      path: TeacherRoutes.studentPattern,
+      builder: (c, s) => StudentProfileScreen(studentId: s.pathParameters['studentId']!),
+    ),
     GoRoute(
       path: TeacherRoutes.rollCallPattern,
-      builder: (c, s) => RollCallScreen(sectionId: s.pathParameters['sectionId']!, date: DateTime.tryParse(s.uri.queryParameters['date'] ?? ''), periodId: s.uri.queryParameters['periodId']),
+      builder: (c, s) => RollCallScreen(
+        sectionId: s.pathParameters['sectionId']!,
+        date: DateTime.tryParse(s.uri.queryParameters['date'] ?? ''),
+        periodId: s.uri.queryParameters['periodId'],
+        half: s.uri.queryParameters['half'],
+      ),
     ),
     GoRoute(path: TeacherRoutes.corrections, builder: (c, s) => const CorrectionsScreen()),
     GoRoute(path: TeacherRoutes.studentLeave, builder: (c, s) => const StudentLeaveScreen()),
     // `/teacher/homework/new` must be registered before `/teacher/homework/:homeworkId`.
     GoRoute(path: TeacherRoutes.homeworkNew, builder: (c, s) => const HomeworkFormScreen()),
-    GoRoute(path: TeacherRoutes.homeworkPattern, builder: (c, s) => TeacherHomeworkDetailScreen(homeworkId: s.pathParameters['homeworkId']!)),
-    GoRoute(path: TeacherRoutes.homeworkEditPattern, builder: (c, s) => HomeworkFormScreen(homeworkId: s.pathParameters['homeworkId'])),
-    GoRoute(path: TeacherRoutes.submissionPattern, builder: (c, s) => SubmissionReviewScreen(homeworkId: s.pathParameters['homeworkId']!, submissionId: s.pathParameters['submissionId']!)),
+    GoRoute(
+      path: TeacherRoutes.homeworkPattern,
+      builder: (c, s) => TeacherHomeworkDetailScreen(homeworkId: s.pathParameters['homeworkId']!),
+    ),
+    GoRoute(
+      path: TeacherRoutes.homeworkEditPattern,
+      builder: (c, s) => HomeworkFormScreen(homeworkId: s.pathParameters['homeworkId']),
+    ),
+    GoRoute(
+      path: TeacherRoutes.submissionPattern,
+      builder: (c, s) => SubmissionReviewScreen(homeworkId: s.pathParameters['homeworkId']!, submissionId: s.pathParameters['submissionId']!),
+    ),
     GoRoute(path: TeacherRoutes.marks, builder: (c, s) => const MarksListScreen()),
-    GoRoute(path: TeacherRoutes.marksSheetPattern, builder: (c, s) => MarksEntryScreen(sheetId: s.pathParameters['sheetId']!)),
+    GoRoute(
+      path: TeacherRoutes.marksSheetPattern,
+      builder: (c, s) => MarksEntryScreen(sheetId: s.pathParameters['sheetId']!),
+    ),
     GoRoute(path: TeacherRoutes.timetable, builder: (c, s) => const TeacherTimetableScreen()),
-    GoRoute(path: TeacherRoutes.syllabus, builder: (c, s) => SyllabusScreen(sectionId: s.uri.queryParameters['sectionId'])),
+    GoRoute(
+      path: TeacherRoutes.syllabus,
+      builder: (c, s) => SyllabusScreen(sectionId: s.uri.queryParameters['sectionId']),
+    ),
     GoRoute(path: TeacherRoutes.announcements, builder: (c, s) => const AnnouncementsScreen()),
     // `/new` before `/:announcementId`.
     GoRoute(path: TeacherRoutes.announcementNew, builder: (c, s) => const AnnouncementFormScreen()),
-    GoRoute(path: TeacherRoutes.announcementPattern, builder: (c, s) => AnnouncementManageScreen(announcementId: s.pathParameters['announcementId']!)),
-    GoRoute(path: TeacherRoutes.announcementEditPattern, builder: (c, s) => AnnouncementFormScreen(announcementId: s.pathParameters['announcementId'])),
+    GoRoute(
+      path: TeacherRoutes.announcementPattern,
+      builder: (c, s) => AnnouncementManageScreen(announcementId: s.pathParameters['announcementId']!),
+    ),
+    GoRoute(
+      path: TeacherRoutes.announcementEditPattern,
+      builder: (c, s) => AnnouncementFormScreen(announcementId: s.pathParameters['announcementId']),
+    ),
     GoRoute(path: TeacherRoutes.meetings, builder: (c, s) => const MeetingsScreen()),
     GoRoute(path: TeacherRoutes.myAttendance, builder: (c, s) => const CheckInScreen()),
     GoRoute(path: TeacherRoutes.myLeave, builder: (c, s) => const MyLeaveScreen()),

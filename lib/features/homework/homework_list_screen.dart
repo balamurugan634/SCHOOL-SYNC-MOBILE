@@ -53,7 +53,7 @@ class _HomeworkListScreenState extends ConsumerState<HomeworkListScreen> {
               data: (p) => RefreshScroll(
                 onRefresh: refresh,
                 children: [
-                  RowGroup(children: [for (final h in p.items) HomeworkRow(h)]),
+                  ...Staggered.wrap([for (final h in p.items) Padding(padding: const EdgeInsets.only(bottom: Gaps.sm), child: HomeworkTile(h))], once: 'homework-list'),
                   LoadMoreFooter(paged: p, onMore: () => ref.read(provider.notifier).loadMore()),
                 ],
               ),

@@ -10,6 +10,7 @@ import '../../data/models/learner_dashboard.dart';
 import '../../data/models/schedule.dart';
 import '../../data/models/tasks.dart';
 import '../../router/routes_shared.dart';
+import '../learner/subject_style.dart';
 
 /// Title row + content, in one card. Used by every dashboard block.
 class DashCard extends StatelessWidget {
@@ -32,9 +33,30 @@ class DashCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(Gaps.lg, Gaps.md, Gaps.sm, 0),
           child: Row(
             children: [
-              Expanded(child: Text(title, style: context.text.titleMedium)),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(title, style: context.text.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                ),
+              ),
               ?trailing,
-              if (action != null) TextButton(onPressed: onAction, style: TextButton.styleFrom(visualDensity: VisualDensity.compact, minimumSize: const Size(48, 36)), child: Text(action!)),
+              if (action != null)
+                TextButton(
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(48, 40),
+                    padding: const EdgeInsets.only(left: Gaps.md, right: Gaps.xs),
+                    foregroundColor: context.tokens.brand.ink,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: Text(action!, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      const Icon(Icons.chevron_right_rounded, size: 20),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
@@ -50,7 +72,10 @@ class _Plain extends StatelessWidget {
   const _Plain(this.text);
   final String text;
   @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: Gaps.xs), child: Text(_muted(text), style: context.text.bodyMedium?.copyWith(color: context.tokens.textSecondary)));
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Gaps.xs),
+    child: Text(_muted(text), style: context.text.bodyMedium?.copyWith(color: context.tokens.textSecondary)),
+  );
 }
 
 /// Today's periods. The current one is highlighted with the brand soft tint; the next is marked.
@@ -82,7 +107,13 @@ class TodayCard extends StatelessWidget {
                     decoration: BoxDecoration(color: e.state == 'current' ? t.brand.soft : null, borderRadius: BorderRadius.circular(Radii.md)),
                     child: Row(
                       children: [
-                        SizedBox(width: 78, child: Text(formatClock(e.startTime), style: context.text.labelMedium?.copyWith(color: t.textSecondary, fontFeatures: const [FontFeature.tabularFigures()]))),
+                        SizedBox(
+                          width: 78,
+                          child: Text(
+                            formatClock(e.startTime),
+                            style: context.text.labelMedium?.copyWith(color: t.textSecondary, fontFeatures: const [FontFeature.tabularFigures()]),
+                          ),
+                        ),
                         Expanded(
                           child: e.isBreak
                               ? Text(e.periodName, style: context.text.bodyMedium?.copyWith(color: t.textTertiary))
@@ -135,13 +166,21 @@ class AttendanceCard extends StatelessWidget {
               children: [
                 Text(s == null ? '-' : '${s.totals.percentage.toStringAsFixed(s.totals.percentage % 1 == 0 ? 0 : 1)}%', style: figureStyle(context, size: 32)),
                 Text(s == null ? 'No records yet' : 'this year, ${plural(s.totals.present + s.totals.late + s.totals.halfDay, 'day')} present of ${s.totals.total}', style: context.text.bodySmall),
-                if (s != null && s.isShort) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Below the ${s.thresholdPercent.toStringAsFixed(0)}% requirement', style: context.text.labelMedium?.copyWith(color: t.danger))),
+                if (s != null && s.isShort)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('Below the ${s.thresholdPercent.toStringAsFixed(0)}% requirement', style: context.text.labelMedium?.copyWith(color: t.danger)),
+                  ),
               ],
             ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
-            children: [Text('Today', style: context.text.labelSmall?.copyWith(color: t.textSecondary)), const SizedBox(height: 4), StatusChip(today?.label ?? 'Not marked', tone: tone, icon: _statusIcon(today))],
+            children: [
+              Text('Today', style: context.text.labelSmall?.copyWith(color: t.textSecondary)),
+              const SizedBox(height: 4),
+              StatusChip(today?.label ?? 'Not marked', tone: tone, icon: _statusIcon(today)),
+            ],
           ),
         ],
       ),
@@ -173,20 +212,96 @@ class HomeworkDashCard extends StatelessWidget {
       onAction: () => context.push(SharedRoutes.homework),
       padding: EdgeInsets.zero,
       child: items.isEmpty
-          ? Padding(padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.md), child: Text('Nothing is due. You are all caught up.', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)))
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.md),
+              child: Text('Nothing is due. You are all caught up.', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)),
+            )
           : Column(
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.xs),
-                  child: Row(children: [
-                    StatusChip('${snapshot.pendingCount} to do', tone: StatusTone.brand),
-                    const SizedBox(width: 6),
-                    if (snapshot.overdueCount > 0) StatusChip('${snapshot.overdueCount} overdue', tone: StatusTone.danger),
-                  ]),
+                  child: Row(
+                    children: [
+                      StatusChip('${snapshot.pendingCount} to do', tone: StatusTone.brand),
+                      const SizedBox(width: 6),
+                      if (snapshot.overdueCount > 0) StatusChip('${snapshot.overdueCount} overdue', tone: StatusTone.danger),
+                    ],
+                  ),
                 ),
                 for (final h in items) HomeworkRow(h, compact: true),
               ],
             ),
+    );
+  }
+}
+
+StatusTone _homeworkTone(Homework h, bool overdue) => switch (h.learnerStatus) {
+  LearnerStatus.reviewed => StatusTone.success,
+  LearnerStatus.submitted || LearnerStatus.late => StatusTone.brand,
+  LearnerStatus.returned => StatusTone.warning,
+  LearnerStatus.overdue => StatusTone.danger,
+  _ => overdue ? StatusTone.danger : StatusTone.neutral,
+};
+
+/// A homework as a tappable row: the subject's tinted icon, title, "subject  ·  due", a status chip (Pending, Submitted, Reviewed,
+/// Late, Overdue ...). [card] false for use inside a `RowGroup` / `DashCard`.
+class HomeworkTile extends StatelessWidget {
+  const HomeworkTile(this.h, {super.key, this.card = true});
+  final Homework h;
+  final bool card;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final overdue = h.dueAt != null && h.dueAt!.isBefore(appNow()) && h.learnerStatus.needsAction;
+    final label = overdue && h.learnerStatus == LearnerStatus.pending ? 'Overdue' : h.learnerStatus.label;
+    final body = Row(
+      children: [
+        IconTile(icon: subjectIcon(h.subjectName), color: subjectHue(t, h.subjectName)),
+        const SizedBox(width: Gaps.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                h.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text('${h.subjectName}${h.dueAt == null ? '' : '  ·  ${dueLabel(h.dueAt!)}'}', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.bodySmall),
+              ),
+              const SizedBox(height: Gaps.xs + 2),
+              StatusChip(label, tone: _homeworkTone(h, overdue)),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: Gaps.xs),
+          child: Icon(Icons.chevron_right_rounded, color: t.textTertiary),
+        ),
+      ],
+    );
+    void open() => context.push(SharedRoutes.homeworkDetail(h.id));
+    if (card) {
+      return AppCard(
+        onTap: open,
+        padding: const EdgeInsets.symmetric(horizontal: Gaps.lg, vertical: Gaps.md),
+        child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: body),
+      );
+    }
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: open,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Gaps.lg, vertical: Gaps.md),
+          child: body,
+        ),
+      ),
     );
   }
 }
@@ -197,23 +312,7 @@ class HomeworkRow extends StatelessWidget {
   final bool compact;
 
   @override
-  Widget build(BuildContext context) {
-    final overdue = h.dueAt != null && h.dueAt!.isBefore(appNow()) && h.learnerStatus.needsAction;
-    final tone = switch (h.learnerStatus) {
-      LearnerStatus.reviewed => StatusTone.success,
-      LearnerStatus.submitted || LearnerStatus.late => StatusTone.brand,
-      LearnerStatus.returned => StatusTone.warning,
-      LearnerStatus.overdue => StatusTone.danger,
-      _ => overdue ? StatusTone.danger : StatusTone.neutral,
-    };
-    return ListRow(
-      title: h.title,
-      subtitle: '${h.subjectName}${h.dueAt == null ? '' : '  ·  ${dueLabel(h.dueAt!)}'}',
-      onTap: () => context.push(SharedRoutes.homeworkDetail(h.id)),
-      trailing: StatusChip(overdue && h.learnerStatus == LearnerStatus.pending ? 'Overdue' : h.learnerStatus.label, tone: tone),
-      dense: compact,
-    );
-  }
+  Widget build(BuildContext context) => HomeworkTile(h, card: false);
 }
 
 class TasksDashCard extends StatelessWidget {
@@ -231,7 +330,10 @@ class TasksDashCard extends StatelessWidget {
       onAction: onAll,
       padding: EdgeInsets.zero,
       child: items.isEmpty
-          ? Padding(padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.md), child: Text('No personal tasks. Add one to keep track of your own work.', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)))
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.md),
+              child: Text('No personal tasks. Add one to keep track of your own work.', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)),
+            )
           : Column(
               children: [
                 for (final x in items)
@@ -273,11 +375,20 @@ class ExamsDashCard extends StatelessWidget {
               trailing: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,
-                children: [Text(e.date == null ? '' : fmtDay(e.date!), style: context.text.labelMedium), Text(formatClock(e.startTime), style: context.text.bodySmall)],
+                children: [
+                  Text(e.date == null ? '' : fmtDay(e.date!), style: context.text.labelMedium),
+                  Text(formatClock(e.startTime), style: context.text.bodySmall),
+                ],
               ),
             ),
           for (final r in published.take(1))
-            ListRow(title: '${r.examName} results are published', subtitle: r.publishedAt == null ? null : 'Published ${fmtShort(r.publishedAt!)}', leading: Icons.workspace_premium_outlined, dense: true, onTap: () => context.push(SharedRoutes.reportCard(r.examId))),
+            ListRow(
+              title: '${r.examName} results are published',
+              subtitle: r.publishedAt == null ? null : 'Published ${fmtShort(r.publishedAt!)}',
+              leading: Icons.workspace_premium_outlined,
+              dense: true,
+              onTap: () => context.push(SharedRoutes.reportCard(r.examId)),
+            ),
         ],
       ),
     );
@@ -299,7 +410,10 @@ class AnnouncementsDashCard extends StatelessWidget {
       padding: EdgeInsets.zero,
       trailing: snapshot.unreadCount > 0 ? StatusChip('${snapshot.unreadCount} unread', tone: StatusTone.brand) : null,
       child: items.isEmpty
-          ? Padding(padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.md), child: Text('No announcements right now.', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)))
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(Gaps.lg, 0, Gaps.lg, Gaps.md),
+              child: Text('No announcements right now.', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)),
+            )
           : Column(children: [for (final a in items) AnnouncementRow(a, dense: true)]),
     );
   }
@@ -323,8 +437,17 @@ class AnnouncementRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (a.urgent) const StatusChip('Urgent', tone: StatusTone.danger) else if (a.important) const StatusChip('Important', tone: StatusTone.warning),
-          if (a.needsAck) const Padding(padding: EdgeInsets.only(top: 4), child: StatusChip('Needs reply', tone: StatusTone.accent)),
-          if (!a.read && !a.urgent && !a.important && !a.needsAck) Container(width: 8, height: 8, decoration: BoxDecoration(color: t.brand.solid, shape: BoxShape.circle)),
+          if (a.needsAck)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: StatusChip('Needs reply', tone: StatusTone.accent),
+            ),
+          if (!a.read && !a.urgent && !a.important && !a.needsAck)
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: t.brand.solid, shape: BoxShape.circle),
+            ),
         ],
       ),
     );
@@ -356,6 +479,7 @@ class CalendarRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = switch (c.kind) {
       CalendarKind.holiday => StatusTone.success,
+      CalendarKind.workingDay => StatusTone.info,
       CalendarKind.exam => StatusTone.warning,
       CalendarKind.homeworkDue => StatusTone.brand,
       _ => StatusTone.neutral,
@@ -368,7 +492,7 @@ class CalendarRow extends StatelessWidget {
       trailing: StatusChip(c.cancelled ? 'Cancelled' : c.kind.label, tone: c.cancelled ? StatusTone.danger : tone),
       onTap: c.kind == CalendarKind.homeworkDue && c.entityId != null
           ? () => context.push(SharedRoutes.homeworkDetail(c.entityId!))
-          : (c.kind == CalendarKind.event || c.kind == CalendarKind.holiday || c.kind == CalendarKind.ptm || c.kind == CalendarKind.sports) && c.entityId != null
+          : (c.kind == CalendarKind.event || c.kind == CalendarKind.holiday || c.kind == CalendarKind.workingDay || c.kind == CalendarKind.ptm || c.kind == CalendarKind.sports) && c.entityId != null
           ? () => context.push(SharedRoutes.eventDetail(c.entityId!))
           : null,
     );

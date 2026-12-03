@@ -4,6 +4,14 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Live school bus, driver mode only: the position of the bus while a trip the driver started is running.
+         Foreground location only (no ACCESS_BACKGROUND_LOCATION): the location foreground service below keeps it
+         running with the screen off and shows the "Sharing bus location" notification the whole time. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+
     <application
         android:label="SchoolSync"
         android:name="${applicationName}"
@@ -32,6 +40,14 @@
             </intent-filter>
         </activity>
 
+        <!-- geolocator's location foreground service (it also declares itself; stated here so the type is explicit).
+             Started only while a bus trip runs; Android 14+ requires foregroundServiceType="location". -->
+        <service
+            android:name="com.baseflow.geolocator.GeolocatorLocationService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <!-- Notification small icon + default channel for FCM "notification" messages. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
@@ -58,6 +74,11 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
+        </intent>
+        <!-- Documents: find a PDF viewer to open a certificate with (Android 11+ package visibility) -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/pdf" />
         </intent>
     </queries>
 </manifest>

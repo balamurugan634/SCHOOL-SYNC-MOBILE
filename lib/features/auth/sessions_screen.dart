@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/design.dart';
 import '../../core/providers.dart';
 import '../../data/models/auth_models.dart';
+import '../profile/account_widgets.dart';
 import '../security/secure_scope.dart';
 
 final sessionsProvider = FutureProvider.autoDispose<List<SessionInfo>>((ref) => ref.watch(authRepositoryProvider).sessions());
@@ -23,16 +24,12 @@ class SessionsScreen extends ConsumerWidget {
   }
 
   Future<void> _revoke(BuildContext context, WidgetRef ref, SessionInfo s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign out this device?'),
-        content: Text('${s.deviceName ?? 'This device'} will need the password to sign in again.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), style: FilledButton.styleFrom(minimumSize: const Size(110, 46)), child: const Text('Sign out')),
-        ],
-      ),
+    final ok = await showConfirmSheet(
+      context,
+      icon: Icons.devices_other_rounded,
+      title: 'Sign out this device?',
+      message: '${s.deviceName ?? 'This device'} will need the password to sign in again.',
+      confirmLabel: 'Sign out',
     );
     if (ok != true) return;
     try {
@@ -62,51 +59,54 @@ class SessionsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sessions = ref.watch(sessionsProvider);
+    final t = context.tokens;
     return SecureScope(
       child: Scaffold(
         appBar: AppBar(title: const Text('Signed-in devices')),
-        body: RefreshIndicator(
-          onRefresh: () async => ref.refresh(sessionsProvider.future),
-          child: sessions.when(
-            loading: () => const SingleChildScrollView(physics: AlwaysScrollableScrollPhysics(), child: Padding(padding: EdgeInsets.only(top: 8), child: SkeletonList(count: 3))),
-            error: (e, _) => ListView(children: [SizedBox(height: 420, child: ErrorState(error: e, onRetry: () => ref.invalidate(sessionsProvider)))]),
-            data: (list) => ListView(
-              padding: const EdgeInsets.fromLTRB(Gaps.page, 8, Gaps.page, Gaps.huge),
-              children: [
-                Text('These are the devices where your account is signed in. Sign out any you do not recognise.', style: context.text.bodyMedium?.copyWith(color: context.colors.onSurfaceVariant)),
-                const SizedBox(height: Gaps.lg),
-                for (final s in list)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Gaps.sm),
-                    child: AppCard(
-                      child: Row(
-                        children: [
-                          Icon(_icon(s.platform), color: context.tokens.textSecondary),
-                          const SizedBox(width: Gaps.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(children: [
-                                  Flexible(child: Text(s.deviceName ?? (s.platform == 'web' ? 'Web browser' : 'Unknown device'), style: context.text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                  if (s.current) ...[const SizedBox(width: 8), const StatusChip('This device', tone: StatusTone.success)],
-                                ]),
-                                const SizedBox(height: 2),
-                                Text('${relative(s.lastUsedAt)}${s.appVersion != null ? ' · v${s.appVersion}' : ''}', style: context.text.bodySmall?.copyWith(color: context.colors.onSurfaceVariant)),
-                              ],
+        body: AsyncBody<List<SessionInfo>>(
+          value: sessions,
+          onRetry: () => ref.invalidate(sessionsProvider),
+          loading: const SingleChildScrollView(physics: NeverScrollableScrollPhysics(), child: Padding(padding: EdgeInsets.only(top: 8), child: SkeletonList(count: 3))),
+          data: (list) => RefreshScroll(
+            onRefresh: () async => ref.refresh(sessionsProvider.future),
+            padding: const EdgeInsets.fromLTRB(Gaps.page, 8, Gaps.page, Gaps.huge),
+            children: [
+              Text('These are the devices where your account is signed in. Sign out any you do not recognise.', style: context.text.bodyMedium?.copyWith(color: t.textSecondary)),
+              const SizedBox(height: Gaps.lg),
+              ...Staggered.wrap(
+                [
+                  for (final s in list)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Gaps.sm),
+                      child: AppCard(
+                        child: Row(
+                          children: [
+                            IconTile(icon: _icon(s.platform), color: s.current ? t.chart[5] : t.chart[2]),
+                            const SizedBox(width: Gaps.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(s.deviceName ?? (s.platform == 'web' ? 'Web browser' : 'Unknown device'), style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                  const SizedBox(height: 2),
+                                  Text('${relative(s.lastUsedAt)}${s.appVersion != null ? ' · v${s.appVersion}' : ''}', style: context.text.bodySmall),
+                                  if (s.current) const Padding(padding: EdgeInsets.only(top: 6), child: StatusChip('This device', tone: StatusTone.success, icon: Icons.check_circle_outline_rounded)),
+                                ],
+                              ),
                             ),
-                          ),
-                          if (!s.current) IconButton(tooltip: 'Sign out this device', icon: const Icon(Icons.logout_rounded), onPressed: () => _revoke(context, ref, s)),
-                        ],
+                            if (!s.current) IconButton(tooltip: 'Sign out this device', icon: Icon(Icons.logout_rounded, color: t.danger), onPressed: () => _revoke(context, ref, s)),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                if (list.length > 1) ...[
-                  const SizedBox(height: Gaps.sm),
-                  SecondaryButton(label: 'Sign out all other devices', icon: Icons.devices_other_rounded, onPressed: () => _revokeOthers(context, ref)),
                 ],
+                once: 'sessions',
+              ),
+              if (list.length > 1) ...[
+                const SizedBox(height: Gaps.sm),
+                SecondaryButton(label: 'Sign out all other devices', icon: Icons.devices_other_rounded, onPressed: () => _revokeOthers(context, ref)),
               ],
-            ),
+            ],
           ),
         ),
       ),

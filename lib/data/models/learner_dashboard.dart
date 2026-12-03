@@ -88,13 +88,20 @@ class ChildDay {
 }
 
 class StudentDashboard {
-  const StudentDashboard({required this.day, required this.tasks, required this.announcements, required this.calendar, required this.unreadNotifications, required this.fetchedAt, this.fromCache = false});
+  const StudentDashboard({required this.day, required this.tasks, required this.announcements, required this.calendar, required this.unreadNotifications, required this.fetchedAt, this.fees, this.meetings = const [], this.pendingLeaveCount = 0, this.fromCache = false});
   final ChildDay day;
   final List<TaskFeedItem> tasks;
   final AnnouncementsSnapshot announcements;
   final List<CalendarItem> calendar;
   final int unreadNotifications;
   final DateTime fetchedAt;
+
+  /// Fees due (same shape as the parent dashboard's); null when the school has fees off or the login has no fees permission.
+  final FeesSnapshot? fees;
+
+  /// Upcoming and requested parent-teacher meetings (one login per family: the student's login holds them now).
+  final List<Meeting> meetings;
+  final int pendingLeaveCount;
 
   /// True when the server could not be reached and the last saved copy is shown.
   final bool fromCache;
@@ -106,6 +113,9 @@ class StudentDashboard {
     announcements: AnnouncementsSnapshot.fromJson(jsonMap(j['announcements'])),
     calendar: jsonList(j['calendar']).map(CalendarItem.fromJson).toList(growable: false),
     unreadNotifications: jInt(jsonMap(j['notifications'])['unreadCount']),
+    fees: j['fees'] is Map ? FeesSnapshot.fromJson(jsonMap(j['fees'])) : null,
+    meetings: jsonList(j['meetings']).map(Meeting.fromJson).toList(growable: false),
+    pendingLeaveCount: jInt(j['pendingLeaveCount']),
     fetchedAt: at ?? DateTime.now(),
   );
 }

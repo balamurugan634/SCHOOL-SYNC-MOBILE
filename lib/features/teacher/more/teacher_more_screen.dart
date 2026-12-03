@@ -4,8 +4,15 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/design/design.dart';
 import '../../../router/routes.dart';
+import '../../../router/routes_claims.dart';
+import '../../../router/routes_payroll.dart';
 import '../../../router/routes_teacher.dart';
 import '../../shell/tab_screen.dart' show PageHeader;
+import '../../chat/chat_entry.dart';
+import '../../chat/chat_providers.dart';
+import '../../activities/activity_routes.dart' show ActivityRoutes;
+import '../../complaints/complaint_routes.dart' show ComplaintRoutes;
+import '../../inventory/inventory_routes.dart' show InventoryRoutes;
 import '../../workspace/meetings/meeting_providers.dart';
 import '../../workspace/workspace.dart';
 
@@ -24,12 +31,17 @@ const _teaching = [
   _Row(Icons.menu_book_outlined, 'Syllabus progress', 'Mark topics as started or completed', TeacherRoutes.syllabus, anyPermission: ['syllabus:view', 'syllabus:edit']),
   _Row(Icons.grading_rounded, 'Marks entry', 'Enter and submit marks', TeacherRoutes.marks, anyPermission: ['marks:view', 'marks:create', 'marks:edit']),
   _Row(Icons.campaign_outlined, 'Announcements', 'Write to your classes', TeacherRoutes.announcements, anyPermission: ['announcements:create', 'announcements:edit', 'announcements:view']),
+  _Row(Icons.interests_outlined, 'Activities and clubs', 'Your clubs: members, roll call, achievements', ActivityRoutes.home, anyPermission: ['activities:manage', 'activities:view']),
 ];
 
 const _people = [
   _Row(Icons.handshake_outlined, 'Meetings', 'Parent-teacher requests and bookings', TeacherRoutes.meetings, anyPermission: ['meetings:view'], pendingMeetings: true),
   _Row(Icons.how_to_reg_outlined, 'My attendance', 'Check in and out', TeacherRoutes.myAttendance, anyPermission: ['staff_attendance:create', 'staff_attendance:view']),
   _Row(Icons.beach_access_outlined, 'My leave', 'Apply for leave and see decisions', TeacherRoutes.myLeave, anyPermission: ['staff_leave:view', 'staff_leave:create']),
+  _Row(Icons.support_agent_outlined, 'Contact management', 'Raise a query with the school management', ComplaintRoutes.list, anyPermission: ['complaints:create', 'complaints:view']),
+  _Row(Icons.receipt_long_outlined, 'My payslips', 'Your salary slips, to view and download', PayrollRoutes.myPayslips, anyPermission: ['payslips:view']),
+  _Row(Icons.inventory_2_outlined, 'My assets', 'What you hold, request an item, report a problem', InventoryRoutes.my, anyPermission: ['inventory:request']),
+  _Row(Icons.request_quote_outlined, 'Expense claims', 'Claim money you spent for the school', ClaimsRoutes.list, anyPermission: ['claims:create', 'claims:view']),
 ];
 
 /// The teacher's "More" tab: account, then everything that is not on the bottom bar.
@@ -41,6 +53,7 @@ class TeacherMoreScreen extends ConsumerWidget {
     final me = ref.watch(staffMeProvider);
     if (me == null) return const SizedBox.shrink();
     final t = context.tokens;
+    final chatOn = ref.watch(chatAvailableProvider);
     final pending = me.can('meetings:view') ? (ref.watch(pendingMeetingRequestsProvider).value ?? 0) : 0;
 
     Widget rowOf(_Row r) => ListRow(
@@ -88,6 +101,7 @@ class TeacherMoreScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+                if (chatOn) ...[const GroupLabel('Messages'), const RowGroup(children: [MessagesRow(subtitle: 'Parents of your students')])],
                 ...group('Teaching', _teaching),
                 ...group('People and time', _people),
                 const GroupLabel('Account'),
